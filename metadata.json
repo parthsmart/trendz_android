@@ -1,0 +1,6 @@
+{
+  "name": "Trendz Tracker",
+  "description": "Playable Android prototype of Trendz Tracker, an Indian abacus and mental-maths student app featuring a complete 1D 4R play-later Duel flow.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

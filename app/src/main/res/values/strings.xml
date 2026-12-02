@@ -1,0 +1,79 @@
+<resources>
+    <string name="app_name">Trendz Tracker</string>
+
+    <!-- Common -->
+    <string name="brand_name">Trendz Tracker</string>
+    <string name="brand_subtitle">Mental Maths Arena</string>
+    <string name="cd_back">Go back</string>
+    <string name="cd_riya_avatar">Riya profile illustration</string>
+    <string name="cd_student_avatar">Aarav profile illustration</string>
+    <string name="cd_abacus_decoration">Abacus beads graphic</string>
+    <string name="cd_delete_digit">Delete last digit</string>
+    <string name="cd_submit_answer">Submit answer</string>
+
+    <!-- Student Home -->
+    <string name="home_greeting">Hi, %1$s</string>
+    <string name="home_streak_badge">%1$d-day streak</string>
+    <string name="home_duel_incoming_tag">INCOMING DUEL</string>
+    <string name="home_duel_completed_tag">DUEL COMPLETE</string>
+    <string name="home_duel_headline">%1$s challenged you</string>
+    <string name="home_duel_subline">Play-later duel · %1$s has already finished</string>
+    <string name="home_open_challenge">Open challenge</string>
+    <string name="home_view_result">View result</string>
+    <string name="home_play_again">Play again</string>
+    <string name="home_section_teacher_task">Teacher task</string>
+    <string name="home_task_assigned_by">Assigned by %1$s</string>
+    <string name="home_section_personal_best">Personal best</string>
+    <string name="home_pb_best_score">Best 1D 4R</string>
+    <string name="home_pb_duels_played">Duels played</string>
+    <string name="home_pb_wins">Wins</string>
+
+    <!-- Duel Invitation -->
+    <string name="invite_title">Duel Challenge</string>
+    <string name="invite_badge">PLAY-LATER DUEL</string>
+    <string name="invite_challenger_status">Finished · Score hidden until you play</string>
+    <string name="invite_your_status">Your turn now</string>
+    <string name="invite_vs">VS</string>
+    <string name="invite_format_label">ROUND FORMAT</string>
+    <string name="invite_rules_title">Demo rules</string>
+    <string name="invite_rule_questions">5 quick mental-maths questions</string>
+    <string name="invite_rule_scoring">Most correct answers wins the duel</string>
+    <string name="invite_rule_tiebreak">Faster total time breaks any score tie</string>
+    <string name="invite_rule_timer">Clock starts only when you tap Start duel</string>
+    <string name="invite_start_duel">Start duel</string>
+
+    <!-- Play Round -->
+    <string name="play_question_counter">Question %1$d of %2$d</string>
+    <string name="play_add_prompt">Add these 4 numbers</string>
+    <string name="play_answer_placeholder">?</string>
+    <string name="play_submit">Next</string>
+    <string name="play_finish">Finish</string>
+    <string name="play_leave_title">Leave this duel?</string>
+    <string name="play_leave_body">Your current progress in this round will not be saved.</string>
+    <string name="play_leave_confirm">Leave</string>
+    <string name="play_leave_cancel">Keep playing</string>
+
+    <!-- Duel Result -->
+    <string name="result_win_badge">DUEL VICTORY</string>
+    <string name="result_loss_badge">TOUGH MATCH</string>
+    <string name="result_draw_badge">DEAD HEAT</string>
+    <string name="result_win_headline">You beat %1$s!</string>
+    <string name="result_win_tiebreak_headline">You edged out %1$s on speed!</string>
+    <string name="result_loss_headline">Great effort — %1$s took this one</string>
+    <string name="result_loss_tiebreak_headline">So close — %1$s won on speed</string>
+    <string name="result_draw_headline">Exact tie with %1$s!</string>
+    <string name="result_win_subline">Sharp mental calculation — your abacus focus paid off.</string>
+    <string name="result_loss_subline">Every round builds speed. Ready for an instant rematch?</string>
+    <string name="result_draw_subline">Identical score and identical speed — run it back!</string>
+    <string name="result_tiebreak_banner_win">Tie-breaker: Scores were tied %1$d/%2$d, and you finished %3$s faster.</string>
+    <string name="result_tiebreak_banner_loss">Tie-breaker: Scores were tied %1$d/%2$d, and %3$s finished %4$s faster.</string>
+    <string name="result_scorecard_title">Official scorecard</string>
+    <string name="result_you_label">You (%1$s)</string>
+    <string name="result_score_label">Score</string>
+    <string name="result_time_label">Time</string>
+    <string name="result_breakdown_title">Question breakdown</string>
+    <string name="result_your_answer">Your answer: %1$d</string>
+    <string name="result_correct_answer">Ans: %1$d</string>
+    <string name="result_play_again">Play again</string>
+    <string name="result_back_home">Back to Home</string>
+</resources>
