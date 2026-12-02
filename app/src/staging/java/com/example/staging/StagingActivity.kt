@@ -1,28 +1,20 @@
 package com.example.staging
 
+import android.app.Application
 import android.os.Bundle
 import android.os.SystemClock
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.unit.dp
-import androidx.lifecycle.ViewModel
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ui.theme.TrendzTrackerTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 
 class StagingActivity : ComponentActivity() {
@@ -32,8 +24,13 @@ class StagingActivity : ComponentActivity() {
     }
 }
 
-class StagingModel : ViewModel() {
-    private var service = DuelService()
+class StagingModel(app: Application) : AndroidViewModel(app) {
+    private val checkpoint = DuelCheckpoint(app)
+    private var service = DuelService(checkpoint::saveSession)
+    var resultRow by mutableStateOf<JSONObject?>(null)
+        private set
+    private val bootCount = Settings.Global.getInt(app.contentResolver, Settings.Global.BOOT_COUNT, -1)
+    private var playFromWall = 0L
     var signedIn by mutableStateOf(false)
         private set
     var busy by mutableStateOf(false)
@@ -48,6 +45,7 @@ class StagingModel : ViewModel() {
     var result by mutableStateOf("")
         private set
     var input by mutableStateOf("")
+        private set
     val answers = mutableStateListOf<String>()
     var remaining by mutableIntStateOf(0)
         private set
@@ -66,18 +64,85 @@ class StagingModel : ViewModel() {
         }
     }
 
+    init {
+        task {
+            val refresh = checkpoint.refreshToken() ?: return@task
+            withContext(Dispatchers.IO) { service.restore(refresh) }
+            enterInbox()
+        }
+    }
+
+    private fun saveRound() {
+        val active = round ?: return
+        checkpoint.save(service.studentId, JSONObject()
+            .put("round", active).put("invitation", selected)
+            .put("answers", JSONArray(answers)).put("input", input)
+            .put("bootCount", bootCount).put("playFrom", playFrom)
+            .put("playFromWall", playFromWall).put("finalSeconds", finalSeconds))
+    }
+
+    private suspend fun enterInbox() {
+        signedIn = true
+        val saved = checkpoint.read(service.studentId)
+        if (saved != null) {
+            selected = saved.getJSONObject("invitation")
+            val recorded = saved.getJSONArray("answers")
+            answers.clear()
+            repeat(recorded.length()) { answers.add(recorded.getString(it)) }
+            input = saved.getString("input")
+            playFromWall = saved.getLong("playFromWall")
+            playFrom = if (bootCount >= 0 && saved.optInt("bootCount", -1) == bootCount) {
+                saved.getLong("playFrom")
+            } else {
+                SystemClock.elapsedRealtime() + (playFromWall - System.currentTimeMillis())
+            }
+            finalSeconds = if (saved.has("finalSeconds")) saved.getInt("finalSeconds") else null
+            round = saved.getJSONObject("round")
+        }
+        loadInbox()
+        val row = inbox.firstOrNull { it.optString("id") == selected?.optString("id") }
+        if (saved != null && row != null) {
+            if (row.optBoolean("my_done")) complete(describe(row), row)
+            else if (row.optString("status") != "open") complete("This duel has ended.", row)
+        }
+        if (round != null && SystemClock.elapsedRealtime() - playFrom >
+            (requireNotNull(round).getInt("time_limit_seconds") + 30L) * 1000L) {
+            complete("The submission window has closed. Check your Duel inbox for the final status.", row)
+        }
+    }
+
+    fun typeAnswer(value: String) {
+        if (ready() && !busy && value.length <= 16) {
+            input = value
+            saveRound()
+        }
+    }
+
+    fun viewResult(row: JSONObject) {
+        resultRow = row
+        result = describe(row)
+    }
+
+    private fun complete(message: String, row: JSONObject?) {
+        checkpoint.clear(service.studentId)
+        resultRow = row
+        result = message
+        selected = null
+        round = null
+    }
+
     fun login(id: String, password: String) = task {
         withContext(Dispatchers.IO) { service.login(id, password) }
-        signedIn = true
-        loadInbox()
+        enterInbox()
     }
 
     private suspend fun loadInbox() {
         inbox = withContext(Dispatchers.IO) { service.inbox() }
     }
-    fun home() = task { selected = null; result = ""; loadInbox() }
+    fun home() = task { selected = null; resultRow = null; result = ""; loadInbox() }
     fun signOut() {
-        service = DuelService()
+        checkpoint.forgetSession()
+        service = DuelService(checkpoint::saveSession)
         signedIn = false
         inbox = emptyList()
         round = null
@@ -97,14 +162,18 @@ class StagingModel : ViewModel() {
         finalSeconds = null
         remaining = started.getInt("time_limit_seconds")
         playFrom = SystemClock.elapsedRealtime() + started.optInt("prep_seconds") * 1000L
+        playFromWall = System.currentTimeMillis() + started.optInt("prep_seconds") * 1000L
         round = started
+        saveRound()
     }
 
     fun tick() {
         val active = round ?: return
         val deadline = playFrom + active.getInt("time_limit_seconds") * 1000L
         remaining = ((deadline - SystemClock.elapsedRealtime() + 999) / 1000).toInt().coerceAtLeast(0)
-        if (remaining == 0 && finalSeconds == null) finish()
+        if (!busy && SystemClock.elapsedRealtime() - playFrom > (active.getInt("time_limit_seconds") + 30L) * 1000L) {
+            complete("The submission window has closed.", null)
+        } else if (remaining == 0 && finalSeconds == null) finish()
     }
     fun ready() = SystemClock.elapsedRealtime() >= playFrom && remaining > 0 && finalSeconds == null
     fun finished() = finalSeconds != null
@@ -114,6 +183,7 @@ class StagingModel : ViewModel() {
         if (!ready() || busy || input.toLongOrNull() == null) return
         answers.add(input)
         input = ""
+        saveRound()
         if (answers.size == active.getJSONArray("questions").length()) finish()
     }
     fun finish() = task {
@@ -122,6 +192,8 @@ class StagingModel : ViewModel() {
             finalSeconds = ((SystemClock.elapsedRealtime() - playFrom) / 1000).toInt()
                 .coerceIn(1, active.getInt("time_limit_seconds"))
         }
+        saveRound()
+        var row: JSONObject? = null
         if (answers.isEmpty()) {
             result = "Time is up. No answers were submitted."
         } else {
@@ -135,19 +207,22 @@ class StagingModel : ViewModel() {
                 "waiting" -> "Waiting for your opponent"
                 else -> "Practice saved. Check the Duel inbox for the outcome."
             }
+            row = try {
+                loadInbox()
+                inbox.firstOrNull { it.optString("id") == selected?.optString("id") }
+            } catch (e: java.io.IOException) {
+                null // The submission succeeded; the scorecard can be opened from the inbox later.
+            }
             result = "$outcome\n${saved.getInt("correct")} correct of ${saved.getInt("attempted")} attempted"
         }
-        round = null
-        selected = null
+        complete(result, row)
     }
 
     fun checkSubmission() = task {
         loadInbox()
         val row = inbox.firstOrNull { it.optString("id") == selected?.optString("id") }
         if (row?.optBoolean("my_done") == true) {
-            result = describe(row)
-            round = null
-            selected = null
+            complete(describe(row), row)
         } else error = "No completed duel is visible yet. You can retry the saved answers."
     }
 
@@ -155,74 +230,5 @@ class StagingModel : ViewModel() {
         val status = row.optString("result").takeIf { it in listOf("won", "lost", "draw") }
             ?: if (row.optBoolean("my_done")) "Waiting for opponent" else row.optString("status")
         return "$status · ${row.optInt("my_correct")} correct"
-    }
-}
-
-@Composable
-private fun StagingDuels(model: StagingModel = viewModel()) {
-    var id by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    val active = model.round
-    var ready by remember(active) { mutableStateOf(false) }
-    LaunchedEffect(active) {
-        while (active != null && model.round === active) {
-            model.tick()
-            ready = model.ready()
-            delay(200)
-        }
-    }
-    Surface(Modifier.fillMaxSize()) {
-        Column(Modifier.safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text("Trendz · Staging Duels", style = MaterialTheme.typography.headlineMedium)
-            when {
-                !model.signedIn -> {
-                    OutlinedTextField(id, { id = it }, label = { Text("Student ID or email") }, singleLine = true)
-                    OutlinedTextField(password, { password = it }, label = { Text("Password") }, singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
-                    Button({ model.login(id, password); password = "" }, enabled = !model.busy && id.isNotBlank() && password.isNotEmpty()) { Text("Sign in") }
-                }
-                active != null -> {
-                    Text(active.getString("title"))
-                    Text("Time left · ${model.remaining}s")
-                    val question = active.getJSONArray("questions").optJSONObject(model.answers.size)
-                    if (question != null && !model.finished()) {
-                        Text(if (ready) question.getString("text") else "Get ready", style = MaterialTheme.typography.headlineLarge)
-                        OutlinedTextField(model.input, { if (it.length <= 16) model.input = it }, enabled = ready && !model.busy,
-                            singleLine = true, label = { Text("Your answer") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                        Button(model::next, enabled = ready && !model.busy && model.input.toLongOrNull() != null) { Text("Submit answer") }
-                    }
-                    if (model.answers.isNotEmpty()) Button(model::finish, enabled = !model.busy) {
-                        Text(if (model.finished()) "Retry submission" else "Finish round")
-                    }
-                    if (model.finished() && model.error.isNotBlank()) OutlinedButton(model::checkSubmission, enabled = !model.busy) { Text("Check saved result") }
-                }
-                model.result.isNotBlank() -> {
-                    Text(model.result, style = MaterialTheme.typography.headlineSmall)
-                    Button(model::home, enabled = !model.busy) { Text("Back to Duels") }
-                }
-                model.selected != null -> {
-                    val row = requireNotNull(model.selected)
-                    Text("Play ${row.getString("other_name")}", style = MaterialTheme.typography.headlineSmall)
-                    Text("${row.getString("category_name")} · ${row.getInt("seconds")} seconds")
-                    Button(model::start, enabled = !model.busy) { Text("Start duel") }
-                    TextButton(model::home, enabled = !model.busy) { Text("Back to Duels") }
-                }
-                else -> {
-                    Text("Your duels", style = MaterialTheme.typography.titleLarge)
-                    if (model.inbox.isEmpty() && !model.busy && model.error.isBlank()) Text("No challenges yet. Send one from the staging website.")
-                    model.inbox.forEach { row ->
-                        Text("${row.getString("other_name")} · ${row.getString("category_name")}")
-                        if (row.optString("status") == "open" && !row.optBoolean("my_started"))
-                            Button({ model.selected = row }, enabled = !model.busy) { Text("Open challenge") }
-                        else Text(if (row.optBoolean("my_done")) model.describe(row) else row.optString("status"))
-                    }
-                    OutlinedButton(model::home, enabled = !model.busy) { Text("Refresh") }
-                    TextButton(model::signOut, enabled = !model.busy) { Text("Sign out") }
-                }
-            }
-            if (model.busy) LinearProgressIndicator()
-            if (model.error.isNotBlank()) Text(model.error, color = MaterialTheme.colorScheme.error)
-        }
     }
 }

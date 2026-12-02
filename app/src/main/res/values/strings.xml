@@ -44,7 +44,7 @@
 
     <!-- Play Round -->
     <string name="play_question_counter">Question %1$d of %2$d</string>
-    <string name="play_add_prompt">Add these 4 numbers</string>
+    <string name="play_add_prompt">Add these %1$d numbers</string>
     <string name="play_answer_placeholder">?</string>
     <string name="play_submit">Next</string>
     <string name="play_finish">Finish</string>

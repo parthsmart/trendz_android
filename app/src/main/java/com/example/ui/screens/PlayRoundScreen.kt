@@ -287,7 +287,7 @@ private fun PlayTopBar(
 }
 
 @Composable
-private fun OperandDrillStage(
+internal fun OperandDrillStage(
     operands: List<Int>,
     currentInput: String,
     operandFontSize: TextUnit,
@@ -318,7 +318,7 @@ private fun OperandDrillStage(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    text = stringResource(R.string.play_add_prompt),
+                    text = stringResource(R.string.play_add_prompt, operands.size),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -416,7 +416,7 @@ private fun OperandDrillStage(
 }
 
 @Composable
-private fun NumericKeypad(
+internal fun NumericKeypad(
     canSubmit: Boolean,
     isLastQuestion: Boolean,
     keyMinHeight: Dp,

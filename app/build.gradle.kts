@@ -143,6 +143,7 @@ dependencies {
   // implementation(libs.play.services.location)
   // implementation(libs.retrofit)
   testImplementation(libs.androidx.compose.ui.test.junit4)
+  "stagingImplementation"(libs.androidx.compose.ui.test.manifest)
   testImplementation(libs.androidx.core)
   testImplementation(libs.androidx.junit)
   testImplementation(libs.junit)

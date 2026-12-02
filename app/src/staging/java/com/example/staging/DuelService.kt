@@ -6,7 +6,9 @@ import java.net.URL
 import org.json.JSONArray
 import org.json.JSONObject
 
-internal class DuelService {
+internal class DuelService(private val saveRefresh: (String) -> Unit) {
+    var studentId = ""
+        private set
     private val api = "http://127.0.0.1:3107"
     private val project = "https://xhgzbbkvwojwfbexvcmh.supabase.co"
     private var publicKey = ""
@@ -47,12 +49,23 @@ internal class DuelService {
         val result = JSONObject(request("$project/auth/v1/token?grant_type=$grant", body, mapOf("apikey" to publicKey)))
         token = result.getString("access_token")
         refresh = result.getString("refresh_token")
+        studentId = result.getJSONObject("user").getString("id")
+        saveRefresh(refresh)
     }
 
-    fun login(id: String, password: String) {
+    private fun configure() {
         val config = JSONObject(request("$api/api/config"))
         require(config.getString("supabaseUrl").trimEnd('/') == project) { "This preview must use the Trendz staging project." }
         publicKey = config.getString("supabaseAnonKey")
+    }
+
+    fun restore(refreshToken: String) {
+        configure()
+        authenticate("refresh_token", JSONObject().put("refresh_token", refreshToken))
+    }
+
+    fun login(id: String, password: String) {
+        configure()
         val email = id.trim().lowercase().let { if ('@' in it) it else "$it@trendz.local" }
         authenticate("password", JSONObject().put("email", email).put("password", password))
     }

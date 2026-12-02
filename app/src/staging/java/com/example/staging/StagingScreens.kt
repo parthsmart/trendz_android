@@ -1,0 +1,140 @@
+package com.example.staging
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.ui.components.*
+import com.example.ui.screens.*
+import kotlinx.coroutines.delay
+import org.json.JSONObject
+
+@Composable
+internal fun StagingDuels(model: StagingModel = viewModel()) {
+    Surface(Modifier.fillMaxSize()) {
+        Column(Modifier.safeDrawingPadding().imePadding().verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                MiniAbacusMark()
+                Text("Trendz Tracker", style = MaterialTheme.typography.titleLarge)
+                FormatChip("Staging")
+            }
+            if (model.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (model.error.isNotBlank()) Text(model.error, color = MaterialTheme.colorScheme.error)
+            when {
+                !model.signedIn -> {
+                    var id by remember { mutableStateOf("") }
+                    var password by remember { mutableStateOf("") }
+                    Text("Student sign-in", style = MaterialTheme.typography.headlineMedium)
+                    OutlinedTextField(id, { id = it }, label = { Text("Student ID or email") }, singleLine = true)
+                    OutlinedTextField(password, { password = it }, label = { Text("Password") }, singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+                    Button({ model.login(id, password); password = "" }, enabled = !model.busy && id.isNotBlank() && password.isNotEmpty()) { Text("Sign in") }
+                }
+                model.round != null -> TimedRound(model, requireNotNull(model.round))
+                model.result.isNotBlank() -> {
+                    BackHandler { model.home() }
+                    val row = model.resultRow
+                    Text(model.result.substringBefore('\n'), style = MaterialTheme.typography.headlineMedium)
+                    if (row != null && row.optBoolean("my_done")) {
+                        FormatChip(row.getString("category_name"))
+                        if (row.optString("result") == "won") WinCelebrationBurst(Modifier.fillMaxWidth().height(48.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PlayerScore(row, "my", "You", Modifier.weight(1f))
+                            if (row.optBoolean("other_done"))
+                                PlayerScore(row, "other", row.getString("other_name"), Modifier.weight(1f))
+                        }
+                    } else if ('\n' in model.result) Text(model.result.substringAfter('\n'))
+                    Button(model::home, enabled = !model.busy) { Text("Back to Duels") }
+                }
+                model.selected != null -> {
+                    val row = requireNotNull(model.selected)
+                    BackHandler { model.home() }
+                    Text("Duel challenge", style = MaterialTheme.typography.headlineMedium)
+                    MatchupIntroCard(row.getString("other_name"), row.getString("category_name"),
+                        if (row.optBoolean("other_done")) "Round complete" else "Still to play",
+                        "You", opponentAvatar = null, studentAvatar = null,
+                        opponentStatus = if (row.optBoolean("other_done")) "Score hidden until you play" else "Awaiting their round")
+                    Text("${row.getString("category_name")} · ${row.getInt("seconds")} seconds", style = MaterialTheme.typography.titleLarge)
+                    Text("Most correct answers wins. Time breaks a tie.")
+                    Button(model::start, Modifier.fillMaxWidth(), enabled = !model.busy) { Text("Start duel") }
+                    TextButton(model::home, enabled = !model.busy) { Text("Back to Duels") }
+                }
+                else -> {
+                    Text("Your duels", style = MaterialTheme.typography.headlineMedium)
+                    if (model.inbox.isEmpty() && !model.busy && model.error.isBlank()) Text("No challenges yet.")
+                    model.inbox.forEach { row ->
+                        val other = row.getString("other_name")
+                        if (row.optString("status") == "open" && !row.optBoolean("my_started")) {
+                            val incoming = row.optString("role") == "opponent"
+                            IncomingDuelHeroCard(format = row.getString("category_name"),
+                                headline = if (incoming) "$other challenged you" else "Your duel with $other",
+                                description = "${row.getInt("seconds")} seconds",
+                                status = if (row.optBoolean("other_done")) "Your opponent has finished" else "Both players can take their turn",
+                                avatarLabel = other, badge = if (incoming) "INCOMING DUEL" else "YOUR TURN",
+                                onOpenChallenge = { if (!model.busy) model.selected = row })
+                        } else OutlinedCard(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(16.dp)) {
+                                Text(other, style = MaterialTheme.typography.titleMedium)
+                                Text(row.getString("category_name"))
+                                if (row.optBoolean("my_done")) TextButton({ model.viewResult(row) }) { Text("View result") }
+                                else Text(if (row.optString("status") == "open") "Attempt started" else row.getString("status"))
+                            }
+                        }
+                    }
+                    OutlinedButton(model::home, enabled = !model.busy) { Text("Refresh") }
+                    TextButton(model::signOut, enabled = !model.busy) { Text("Sign out") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlayerScore(row: JSONObject, side: String, label: String, modifier: Modifier) {
+    val won = row.optString("result") == if (side == "my") "won" else "lost"
+    ScorecardPlayerColumn(label, null, label, row.getInt("${side}_correct"), row.getInt("${side}_total"),
+        row.optLong("${side}_time") * 1000, won, "${side}_score", "${side}_time", modifier)
+}
+
+@Composable
+private fun TimedRound(model: StagingModel, round: JSONObject) {
+    var ready by remember(round) { mutableStateOf(false) }
+    LaunchedEffect(round) {
+        while (model.round === round) {
+            model.tick()
+            ready = model.ready()
+            delay(200)
+        }
+    }
+    Text("${round.getString("title")} · ${model.remaining}s", style = MaterialTheme.typography.titleLarge)
+    val question = round.getJSONArray("questions").optJSONObject(model.answers.size)
+    if (!model.finished() && question != null) {
+        Text("Question ${model.answers.size + 1}")
+        val rows = question.optJSONArray("rows")
+        if (ready && rows != null) {
+            OperandDrillStage(List(rows.length()) { rows.getInt(it) }, model.input, 30.sp, 28.sp, true)
+        } else {
+            Text(if (ready) question.getString("text") else "Get ready", style = MaterialTheme.typography.headlineMedium)
+            if (ready) Text(model.input.ifBlank { "Your answer" }, style = MaterialTheme.typography.titleLarge)
+        }
+        NumericKeypad(ready && !model.busy && model.input.toLongOrNull() != null, false, 44.dp,
+            { model.typeAnswer(model.input + it) }, { model.typeAnswer(model.input.dropLast(1)) }, model::next)
+        TextButton({ model.typeAnswer(if (model.input.startsWith("-")) model.input.drop(1) else "-" + model.input) },
+            enabled = ready && !model.busy) { Text("Change sign (±)") }
+    }
+    if (model.answers.isNotEmpty()) OutlinedButton(model::finish, enabled = !model.busy) {
+        Text(if (model.finished()) "Retry submission" else "Finish round")
+    }
+    if (model.finished() && model.error.isNotBlank()) TextButton(model::checkSubmission, enabled = !model.busy) { Text("Check saved result") }
+}

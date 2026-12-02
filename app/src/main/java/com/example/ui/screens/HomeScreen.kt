@@ -101,7 +101,12 @@ fun HomeScreen(
             val latestResult = snapshot.latestResult
             if (latestResult == null) {
                 IncomingDuelHeroCard(
-                    challenge = snapshot.featuredChallenge,
+                    format = snapshot.featuredChallenge.format.code,
+                    headline = stringResource(R.string.home_duel_headline, snapshot.featuredChallenge.challengerName),
+                    description = "${snapshot.featuredChallenge.format.plainMeaning} · ${snapshot.featuredChallenge.format.questionCount} sums",
+                    status = stringResource(R.string.home_duel_subline, snapshot.featuredChallenge.challengerName),
+                    avatarLabel = snapshot.featuredChallenge.challengerName,
+                    avatar = R.drawable.img_avatar_riya,
                     onOpenChallenge = onOpenChallenge
                 )
             } else {
@@ -178,8 +183,14 @@ private fun HomeHeader(
 }
 
 @Composable
-private fun IncomingDuelHeroCard(
-    challenge: DuelChallenge,
+internal fun IncomingDuelHeroCard(
+    format: String,
+    headline: String,
+    description: String,
+    status: String,
+    avatarLabel: String,
+    avatar: Int? = null,
+    badge: String = stringResource(R.string.home_duel_incoming_tag),
     onOpenChallenge: () -> Unit
 ) {
     val heroBg = TrendzTheme.colors.heroBannerBg
@@ -258,7 +269,7 @@ private fun IncomingDuelHeroCard(
                                 modifier = Modifier.size(14.dp)
                             )
                             Text(
-                                text = stringResource(R.string.home_duel_incoming_tag),
+                                text = badge,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color.White
                             )
@@ -266,7 +277,7 @@ private fun IncomingDuelHeroCard(
                     }
 
                     FormatChip(
-                        code = challenge.format.code,
+                        code = format,
                         containerColor = heroAccent.copy(alpha = 0.20f),
                         contentColor = heroAccent
                     )
@@ -277,22 +288,19 @@ private fun IncomingDuelHeroCard(
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     AvatarBadge(
-                        drawableRes = R.drawable.img_avatar_riya,
-                        contentDescription = stringResource(R.string.cd_riya_avatar),
+                        drawableRes = avatar,
+                        contentDescription = avatarLabel,
                         ringColor = heroAccent,
                         size = 62.dp
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
-                            text = stringResource(
-                                R.string.home_duel_headline,
-                                challenge.challengerName
-                            ),
+                            text = headline,
                             style = MaterialTheme.typography.headlineLarge,
                             color = Color.White
                         )
                         Text(
-                            text = "${challenge.format.plainMeaning} · ${challenge.format.questionCount} sums",
+                            text = description,
                             style = MaterialTheme.typography.bodyMedium,
                             color = Color.White.copy(alpha = 0.86f)
                         )
@@ -317,10 +325,7 @@ private fun IncomingDuelHeroCard(
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
-                            text = stringResource(
-                                R.string.home_duel_subline,
-                                challenge.challengerName
-                            ),
+                            text = status,
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.90f)
                         )
