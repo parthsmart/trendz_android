@@ -77,22 +77,27 @@ internal fun StagingDuels(model: StagingModel = viewModel()) {
                     Button(model::chooseClassmate, enabled = !model.busy) { Text("Challenge a classmate") }
                     if (model.sentMessage.isNotEmpty()) Text(model.sentMessage)
                     if (model.inbox.isEmpty() && !model.busy && model.error.isBlank()) Text("No challenges yet.")
-                    model.inbox.forEach { row ->
-                        val other = row.getString("other_name")
-                        if (row.optString("status") == "open" && !row.optBoolean("my_started")) {
-                            val incoming = row.optString("role") == "opponent"
-                            IncomingDuelHeroCard(format = row.getString("category_name"),
-                                headline = if (incoming) "$other challenged you" else "Your duel with $other",
-                                description = "${row.getInt("seconds")} seconds",
-                                status = if (row.optBoolean("other_done")) "Your opponent has finished" else "Both players can take their turn",
-                                avatarLabel = other, badge = if (incoming) "INCOMING DUEL" else "YOUR TURN",
-                                onOpenChallenge = { if (!model.busy) model.selected = row })
-                        } else OutlinedCard(Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(16.dp)) {
-                                Text(other, style = MaterialTheme.typography.titleMedium)
-                                Text(row.getString("category_name"))
-                                if (row.optBoolean("my_done")) TextButton({ model.viewResult(row) }) { Text("View result") }
-                                else Text(if (row.optString("status") == "open") "Attempt started" else row.getString("status"))
+                    val groups = model.inbox.groupBy { it.duelSection() }
+                    DuelSection.entries.forEach { section ->
+                        val rows = groups[section].orEmpty()
+                        if (rows.isNotEmpty()) Text(section.title, style = MaterialTheme.typography.titleLarge)
+                        rows.forEach { row ->
+                            val other = row.getString("other_name")
+                            if (section == DuelSection.YOUR_TURN && !row.optBoolean("my_started")) {
+                                val incoming = row.optString("role") == "opponent"
+                                IncomingDuelHeroCard(format = row.getString("category_name"),
+                                    headline = if (incoming) "$other challenged you" else "Your duel with $other",
+                                    description = "${row.getInt("seconds")} seconds",
+                                    status = if (row.optBoolean("other_done")) "Your opponent has finished" else "Both players can take their turn",
+                                    avatarLabel = other, badge = if (incoming) "INCOMING DUEL" else "YOUR TURN",
+                                    onOpenChallenge = { if (!model.busy) model.selected = row })
+                            } else OutlinedCard(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(16.dp)) {
+                                    Text(other, style = MaterialTheme.typography.titleMedium)
+                                    Text(row.getString("category_name"))
+                                    Text(row.outcomeLabel())
+                                    if (row.optBoolean("my_done")) TextButton({ model.viewResult(row) }) { Text("View result") }
+                                }
                             }
                         }
                     }

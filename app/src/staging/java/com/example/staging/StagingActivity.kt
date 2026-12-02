@@ -247,8 +247,6 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun describe(row: JSONObject): String {
-        val status = row.optString("result").takeIf { it in listOf("won", "lost", "draw") }
-            ?: if (row.optBoolean("my_done")) "Waiting for opponent" else row.optString("status")
-        return "$status · ${row.optInt("my_correct")} correct"
+        return "${row.outcomeLabel()} · ${row.optInt("my_correct")} correct"
     }
 }
