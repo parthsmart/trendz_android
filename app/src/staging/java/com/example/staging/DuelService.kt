@@ -1,0 +1,80 @@
+package com.example.staging
+
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import org.json.JSONArray
+import org.json.JSONObject
+
+internal class DuelService {
+    private val api = "http://127.0.0.1:3107"
+    private val project = "https://xhgzbbkvwojwfbexvcmh.supabase.co"
+    private var publicKey = ""
+    private var token = ""
+    private var refresh = ""
+
+    private fun request(url: String, body: JSONObject? = null, headers: Map<String, String> = emptyMap()): String {
+        val connection = URL(url).openConnection() as HttpURLConnection
+        try {
+            connection.instanceFollowRedirects = false
+            connection.connectTimeout = 10000
+            connection.readTimeout = 30000
+            headers.forEach { (key, value) -> connection.setRequestProperty(key, value) }
+            if (body != null) {
+                connection.requestMethod = "POST"
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json")
+                connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            }
+            val status = connection.responseCode
+            if (status !in 200..299) {
+                val raw = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                val data = runCatching { JSONObject(raw) }.getOrNull()
+                val message = data?.optString("error_description").orEmpty().ifBlank {
+                    data?.optString("message").orEmpty().ifBlank { data?.optString("error").orEmpty() }
+                }
+                throw ApiError(status, message.ifBlank { "Request failed (HTTP $status)" })
+            }
+            return connection.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private class ApiError(val status: Int, message: String) : IOException(message)
+
+    private fun authenticate(grant: String, body: JSONObject) {
+        val result = JSONObject(request("$project/auth/v1/token?grant_type=$grant", body, mapOf("apikey" to publicKey)))
+        token = result.getString("access_token")
+        refresh = result.getString("refresh_token")
+    }
+
+    fun login(id: String, password: String) {
+        val config = JSONObject(request("$api/api/config"))
+        require(config.getString("supabaseUrl").trimEnd('/') == project) { "This preview must use the Trendz staging project." }
+        publicKey = config.getString("supabaseAnonKey")
+        val email = id.trim().lowercase().let { if ('@' in it) it else "$it@trendz.local" }
+        authenticate("password", JSONObject().put("email", email).put("password", password))
+    }
+
+    private fun authorized(url: String, body: JSONObject): String {
+        fun send() = request(url, body, mapOf("Authorization" to "Bearer $token", "apikey" to publicKey))
+        return try { send() } catch (e: ApiError) {
+            if (e.status != 401) throw e
+            authenticate("refresh_token", JSONObject().put("refresh_token", refresh))
+            send()
+        }
+    }
+
+    fun inbox(): List<JSONObject> {
+        val rows = JSONArray(authorized("$project/rest/v1/rpc/my_duels", JSONObject()))
+        return List(rows.length()) { rows.getJSONObject(it) }
+    }
+
+    fun start(id: String) = JSONObject(authorized("$api/api/drill",
+        JSONObject().put("action", "start").put("kind", "basics").put("duel_id", id)))
+
+    fun submit(id: String, answers: List<String>, seconds: Int) = JSONObject(authorized("$api/api/drill",
+        JSONObject().put("action", "submit").put("session_id", id)
+            .put("answers", JSONArray(answers)).put("duration_seconds", seconds)))
+}

@@ -102,3 +102,13 @@ Focused unit and Robolectric tests live under `app/src/test/java/com/example/`:
 - `DuelScoringEngineTest.kt` — Scoring accuracy, win/loss by score, tie-breaking by completion time, exact draws, and deduplication of duplicate question records.
 - `TrendzViewModelTest.kt` — Empty-answer guard, rapid double-tap / duplicate submission protection, timer start discipline, `SavedStateHandle` rotation/process restoration, app-switch lifecycle pause/resume, and post-round Home state + fresh replay generation.
 - `TrendzDuelFlowRobolectricTest.kt` — End-to-end Compose UI flow across all 4 screens in Robolectric.
+## Staging Android pilot
+
+Build `gradlew.bat :app:assembleStaging` for the native, server-backed play-later Duel pilot. The debug build still opens the four-screen fictional demo. The staging APK installs alongside it with the `.staging` application ID suffix.
+
+1. Run the existing Trendz website preview on the development machine at port 3107 with the staging project `xhgzbbkvwojwfbexvcmh`. Confirm the project URL in `/api/config`. Only the public client key is read by the app.
+2. Connect a phone or emulator, run `adb reverse tcp:3107 tcp:3107`, install the staging APK, and open it. With multiple devices, specify `adb -s SERIAL` for both commands.
+3. Sign in with a staging student ID or email. Use another eligible student in the same centre and level to send a play-later challenge from the staging website. Refresh the inbox on Android, open the challenge, and start the round.
+4. Submit answers individually, then finish or let the timer expire. The server grades the round. Refresh the website's Duel inbox to compare the result. If the submit response was interrupted, use **Check saved result** before retrying.
+
+The staging login and active round are held in memory. Rotation retains the session. Killing the process during a round requires signing in again and can leave an already-started attempt. This build is for integration testing. Live head-to-head Duels and process-death recovery are outside this pilot.
