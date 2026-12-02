@@ -84,6 +84,14 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
         return List(rows.length()) { rows.getJSONObject(it) }
     }
 
+    fun challengeOptions() = JSONObject(authorized("$project/rest/v1/rpc/duel_options", JSONObject()))
+
+    fun createChallenge(opponent: String, category: String, seconds: Int): String {
+        val body = JSONObject().put("action", "duel_create").put("opponent_id", opponent)
+            .put("category_id", category).put("seconds", seconds)
+        return JSONObject(authorized("$api/api/drill", body)).getString("duel_id")
+    }
+
     fun start(id: String) = JSONObject(authorized("$api/api/drill",
         JSONObject().put("action", "start").put("kind", "basics").put("duel_id", id)))
 

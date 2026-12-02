@@ -139,8 +139,28 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
     private suspend fun loadInbox() {
         inbox = withContext(Dispatchers.IO) { service.inbox() }
     }
-    fun home() = task { selected = null; resultRow = null; result = ""; loadInbox() }
+    var challengeOptions by mutableStateOf<JSONObject?>(null)
+        private set
+    var sentMessage by mutableStateOf("")
+        private set
+
+    fun chooseClassmate() = task {
+        sentMessage = ""
+        challengeOptions = withContext(Dispatchers.IO) { service.challengeOptions() }
+    }
+
+    fun sendChallenge(opponent: JSONObject, categoryId: String, seconds: Int) = task {
+        if (challengeOptions == null) return@task
+        withContext(Dispatchers.IO) { service.createChallenge(opponent.getString("id"), categoryId, seconds) }
+        challengeOptions = null
+        sentMessage = "Challenge sent to ${opponent.getString("display_name")}"
+        loadInbox()
+    }
+
+    fun home() = task { challengeOptions = null; sentMessage = ""; selected = null; resultRow = null; result = ""; loadInbox() }
     fun signOut() {
+        challengeOptions = null
+        sentMessage = ""
         checkpoint.forgetSession()
         service = DuelService(checkpoint::saveSession)
         signedIn = false

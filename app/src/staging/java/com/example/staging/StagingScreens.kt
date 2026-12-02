@@ -7,6 +7,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
@@ -70,8 +71,11 @@ internal fun StagingDuels(model: StagingModel = viewModel()) {
                     Button(model::start, Modifier.fillMaxWidth(), enabled = !model.busy) { Text("Start duel") }
                     TextButton(model::home, enabled = !model.busy) { Text("Back to Duels") }
                 }
+                model.challengeOptions != null -> ChallengeForm(model, requireNotNull(model.challengeOptions))
                 else -> {
                     Text("Your duels", style = MaterialTheme.typography.headlineMedium)
+                    Button(model::chooseClassmate, enabled = !model.busy) { Text("Challenge a classmate") }
+                    if (model.sentMessage.isNotEmpty()) Text(model.sentMessage)
                     if (model.inbox.isEmpty() && !model.busy && model.error.isBlank()) Text("No challenges yet.")
                     model.inbox.forEach { row ->
                         val other = row.getString("other_name")
@@ -98,6 +102,48 @@ internal fun StagingDuels(model: StagingModel = viewModel()) {
             }
         }
     }
+}
+
+@Composable
+private fun ChallengeForm(model: StagingModel, options: JSONObject) {
+    BackHandler { model.home() }
+    val people = options.getJSONArray("opponents")
+    val formats = options.getJSONArray("categories")
+    val left = (options.getInt("daily_limit") - options.getInt("created_today")).coerceAtLeast(0)
+    var opponentId by rememberSaveable { mutableStateOf("") }
+    var categoryId by rememberSaveable {
+        mutableStateOf(formats.optJSONObject(0)?.getString("id").orEmpty())
+    }
+    var seconds by rememberSaveable { mutableIntStateOf(60) }
+    Text("Challenge a classmate", style = MaterialTheme.typography.headlineMedium)
+    Text(if (left == 0) "Daily limit reached. Try again tomorrow." else "Play later · $left remaining today")
+    var opponent: JSONObject? = null
+    Text("Classmate", style = MaterialTheme.typography.titleMedium)
+    if (people.length() == 0) Text("No classmates available for a duel.")
+    repeat(people.length()) { index ->
+        val person = people.getJSONObject(index)
+        val busy = person.optBoolean("busy")
+        val id = person.getString("id")
+        if (opponentId == id && !busy) opponent = person
+        FilterChip(selected = opponentId == id, onClick = { opponentId = id }, enabled = !model.busy && !busy,
+            label = { Text(person.getString("display_name") + if (busy) " · Duel open" else "") })
+    }
+    Text("Practice format", style = MaterialTheme.typography.titleMedium)
+    if (formats.length() == 0) Text("No practice formats available.")
+    repeat(formats.length()) { index ->
+        val format = formats.getJSONObject(index)
+        val id = format.getString("id")
+        FilterChip(selected = categoryId == id, onClick = { categoryId = id }, enabled = !model.busy,
+            label = { Text(format.getString("name")) })
+    }
+    Text("Round length", style = MaterialTheme.typography.titleMedium)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (minutes in 1..3) FilterChip(selected = seconds == minutes * 60, onClick = { seconds = minutes * 60 },
+            enabled = !model.busy, label = { Text("$minutes min") })
+    }
+    Button({ opponent?.let { model.sendChallenge(it, categoryId, seconds) } }, Modifier.fillMaxWidth(),
+        enabled = !model.busy && left > 0 && opponent != null && categoryId.isNotEmpty()) { Text("Send challenge") }
+    TextButton(model::home, enabled = !model.busy) { Text("Back to Duels") }
 }
 
 @Composable
