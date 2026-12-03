@@ -15,6 +15,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.example.ui.components.*
 import com.example.ui.screens.*
 import kotlinx.coroutines.delay
@@ -22,6 +25,17 @@ import org.json.JSONObject
 
 @Composable
 internal fun StagingDuels(model: StagingModel = viewModel()) {
+    val owner = LocalLifecycleOwner.current
+    if (model.watchDuels) {
+        LaunchedEffect(owner, model) {
+            owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                while (true) {
+                    model.refreshVisibleDuels()
+                    delay(10_000)
+                }
+            }
+        }
+    }
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.safeDrawingPadding().imePadding().verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {

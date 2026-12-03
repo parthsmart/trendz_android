@@ -13,6 +13,8 @@ import com.example.ui.theme.TrendzTrackerTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -52,12 +54,14 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
     private var playFrom = 0L
     private var finalSeconds: Int? = null
 
+    // Serialize session refreshes and sign-out with foreground actions.
+    private val requests = Mutex()
     private fun task(block: suspend () -> Unit) {
         if (busy) return
         busy = true
         error = ""
         viewModelScope.launch {
-            try { block() }
+            try { requests.withLock { block() } }
             catch (e: CancellationException) { throw e }
             catch (e: Exception) { error = e.message ?: "Could not reach staging. Please try again." }
             finally { busy = false }
@@ -139,6 +143,30 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
     private suspend fun loadInbox() {
         inbox = withContext(Dispatchers.IO) { service.inbox() }
     }
+
+    internal val watchDuels: Boolean
+        get() = signedIn && round == null && selected == null && challengeOptions == null &&
+            (result.isBlank() || resultRow?.duelSection() == DuelSection.WAITING)
+
+    internal suspend fun refreshVisibleDuels() {
+        if (busy || !watchDuels) return
+        requests.withLock {
+            if (busy || !watchDuels) return
+            val rows = try {
+                withContext(Dispatchers.IO) { service.inbox() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Keep the last scorecard visible during a temporary connection failure.
+                return
+            }
+            if (busy || !watchDuels) return
+            inbox = rows
+            val waiting = resultRow ?: return
+            val updated = rows.firstOrNull { it.getString("id") == waiting.getString("id") }
+            if (updated?.duelSection() == DuelSection.HISTORY) viewResult(updated)
+        }
+    }
     var challengeOptions by mutableStateOf<JSONObject?>(null)
         private set
     var sentMessage by mutableStateOf("")
@@ -158,7 +186,8 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun home() = task { challengeOptions = null; sentMessage = ""; selected = null; resultRow = null; result = ""; loadInbox() }
-    fun signOut() {
+    fun signOut() = task {
+        resultRow = null
         challengeOptions = null
         sentMessage = ""
         checkpoint.forgetSession()
