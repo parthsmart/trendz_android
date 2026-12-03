@@ -79,6 +79,19 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
         }
     }
 
+    fun match(action: String) = JSONObject(authorized("$api/api/drill", JSONObject().put("action", action)))
+
+    fun leaveQueue() {
+        authorized("$project/rest/v1/rpc/live_duel_leave_queue", JSONObject())
+    }
+
+    fun liveState(id: String) = JSONObject(authorized("$project/rest/v1/rpc/live_duel_state",
+        JSONObject().put("p_duel", id)))
+
+    fun liveAnswer(id: String, index: Int, answer: String) = JSONObject(authorized(
+        "$project/rest/v1/rpc/live_duel_answer",
+        JSONObject().put("p_duel", id).put("p_index", index).put("p_answer", answer)))
+
     fun inbox(): List<JSONObject> {
         val rows = JSONArray(authorized("$project/rest/v1/rpc/my_duels", JSONObject()))
         return List(rows.length()) { rows.getJSONObject(it) }

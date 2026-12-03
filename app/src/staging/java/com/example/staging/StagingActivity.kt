@@ -144,8 +144,21 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
         inbox = withContext(Dispatchers.IO) { service.inbox() }
     }
 
+    internal var live by mutableStateOf<LiveRace?>(null)
+        private set
+
+    fun playNow() {
+        if (!busy && live == null) live = LiveRace(service, requests)
+    }
+
+    fun exitRace() {
+        val race = live ?: return
+        live = null
+        if (race.id == null) task { withContext(Dispatchers.IO) { service.leaveQueue() } }
+    }
+
     internal val watchDuels: Boolean
-        get() = signedIn && round == null && selected == null && challengeOptions == null &&
+        get() = signedIn && live == null && round == null && selected == null && challengeOptions == null &&
             (result.isBlank() || resultRow?.duelSection() == DuelSection.WAITING)
 
     internal suspend fun refreshVisibleDuels() {

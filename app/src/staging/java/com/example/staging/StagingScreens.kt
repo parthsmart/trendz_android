@@ -56,6 +56,7 @@ internal fun StagingDuels(model: StagingModel = viewModel()) {
                         visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
                     Button({ model.login(id, password); password = "" }, enabled = !model.busy && id.isNotBlank() && password.isNotEmpty()) { Text("Sign in") }
                 }
+                model.live != null -> LiveRaceScreen(requireNotNull(model.live), model::exitRace)
                 model.round != null -> TimedRound(model, requireNotNull(model.round))
                 model.result.isNotBlank() -> {
                     BackHandler { model.home() }
@@ -87,6 +88,7 @@ internal fun StagingDuels(model: StagingModel = viewModel()) {
                 }
                 model.challengeOptions != null -> ChallengeForm(model, requireNotNull(model.challengeOptions))
                 else -> {
+                    LiveBanner(!model.busy, model::playNow)
                     Text("Your duels", style = MaterialTheme.typography.headlineMedium)
                     Button(model::chooseClassmate, enabled = !model.busy) { Text("Challenge a classmate") }
                     if (model.sentMessage.isNotEmpty()) Text(model.sentMessage)
