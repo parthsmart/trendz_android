@@ -29,8 +29,60 @@ internal class LiveRace(private val service: DuelService, private val requests: 
     var start by mutableLongStateOf(0L)
     var end by mutableLongStateOf(0L)
     var ghostIn by mutableIntStateOf(10)
+    var asking by mutableStateOf(false)
+        private set
+    var rematchNotice by mutableStateOf("")
+        private set
     val finished get() = state?.optString("status") in listOf("done", "expired")
     val index get() = state?.getJSONObject("me")?.getInt("attempted") ?: 0
+
+    private fun joinRematch(next: String) {
+        if (next.isBlank() || next == id) return
+        input = ""
+        state = null
+        notice = ""
+        rematchNotice = ""
+        id = next
+    }
+
+    suspend fun rematch() {
+        if (!finished || asking) return
+        asking = true
+        rematchNotice = ""
+        try {
+            requests.withLock {
+                if (!finished) return
+                val reply = withContext(Dispatchers.IO) { service.rematch(requireNotNull(id)) }
+                if (!reply.isNull("duel_id")) joinRematch(reply.getString("duel_id"))
+                else sync()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            rematchNotice = e.message ?: "Could not request a rematch. Try again."
+        } finally {
+            asking = false
+        }
+    }
+
+    suspend fun watchRematch() {
+        while (finished) {
+            delay(3000)
+            requests.withLock {
+                if (!finished) return
+                try {
+                    sync()
+                    val row = requireNotNull(state)
+                    if (!row.isNull("rematch_id")) joinRematch(row.getString("rematch_id"))
+                    notice = ""
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    notice = "Reconnecting to your opponent…"
+                }
+            }
+        }
+    }
 
     private suspend fun search() {
         val reply = withContext(Dispatchers.IO) { service.match("live_queue") }

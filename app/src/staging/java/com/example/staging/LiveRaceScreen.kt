@@ -63,8 +63,15 @@ internal fun LiveRaceScreen(race: LiveRace, exit: () -> Unit) {
     val owner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
-    LaunchedEffect(owner, race) {
+    LaunchedEffect(owner, race, race.finished) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            if (race.finished) {
+                val result = requireNotNull(race.state)
+                if (!result.getJSONObject("other").optBoolean("ghost") && result.optString("kind") != "tournament") {
+                    race.watchRematch()
+                }
+                return@repeatOnLifecycle
+            }
             launch { race.run() }
             while (!race.finished) {
                 now = SystemClock.elapsedRealtime()
@@ -136,6 +143,22 @@ internal fun LiveRaceScreen(race: LiveRace, exit: () -> Unit) {
                 { val value = race.input; scope.launch { race.answer(index, value) } })
             TextButton({ race.input = if (race.input.startsWith("-")) race.input.drop(1) else "-" + race.input },
                 enabled = !race.sending) { Text("Change sign (±)") }
+        }
+    }
+    if (race.finished && data.optString("kind") != "tournament") {
+        val waiting = me.optBoolean("rematch") && !other.optBoolean("rematch") &&
+            data.isNull("rematch_id") && race.rematchNotice.isBlank()
+        if (race.rematchNotice.isNotBlank()) Text(race.rematchNotice, color = MaterialTheme.colorScheme.error)
+        Button({ scope.launch { race.rematch() } }, Modifier.fillMaxWidth(), enabled = !race.asking && !waiting) {
+            Text(when {
+                race.asking -> "Requesting rematch…"
+                race.rematchNotice.isNotBlank() -> "Retry rematch"
+                waiting -> "Waiting for your opponent"
+                me.optBoolean("rematch") && other.optBoolean("rematch") -> "Retry rematch"
+                other.optBoolean("rematch") -> "Accept rematch"
+                other.optBoolean("ghost") -> "Race again"
+                else -> "Rematch"
+            })
         }
     }
     TextButton(back) { Text(if (race.finished) "Back to Duels" else "Leave race") }

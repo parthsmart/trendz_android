@@ -81,6 +81,9 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
 
     fun match(action: String) = JSONObject(authorized("$api/api/drill", JSONObject().put("action", action)))
 
+    fun rematch(id: String) = JSONObject(authorized("$api/api/drill",
+        JSONObject().put("action", "live_rematch").put("duel_id", id)))
+
     fun leaveQueue() {
         authorized("$project/rest/v1/rpc/live_duel_leave_queue", JSONObject())
     }
