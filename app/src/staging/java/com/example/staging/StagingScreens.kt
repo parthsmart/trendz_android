@@ -55,6 +55,10 @@ internal fun StagingDuels(model: StagingModel = viewModel()) {
                 MiniAbacusMark()
                 Text("Trendz Tracker", style = MaterialTheme.typography.titleLarge)
                 FormatChip("Staging")
+                if (model.watchDuels && model.result.isBlank() && model.social == null) {
+                    Spacer(Modifier.weight(1f))
+                    TextButton(model::openFriends, enabled = !model.busy) { Text("Friends") }
+                }
             }
             if (model.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (model.error.isNotBlank()) Text(model.error, color = MaterialTheme.colorScheme.error)
@@ -99,6 +103,10 @@ internal fun StagingDuels(model: StagingModel = viewModel()) {
                     TextButton(model::home, enabled = !model.busy) { Text("Back to Duels") }
                 }
                 model.challengeOptions != null -> ChallengeForm(model, requireNotNull(model.challengeOptions))
+                model.social != null -> {
+                    LiveLobby(model)
+                    FriendsScreen(model, requireNotNull(model.social))
+                }
                 else -> {
                     LiveLobby(model)
                     Text("Your duels", style = MaterialTheme.typography.headlineMedium)

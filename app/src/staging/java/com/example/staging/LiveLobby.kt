@@ -32,7 +32,7 @@ internal fun LiveLobby(model: StagingModel) {
                 TextButton({ model.respond(sent.getString("id"), null) }, enabled = !model.busy) { Text("Cancel challenge") }
             }
         }
-    } else {
+    } else if (model.social == null) {
         LiveBanner(!model.busy, model::playNow)
         if (model.online.isNotEmpty()) {
             Text("Online now", style = MaterialTheme.typography.titleLarge)

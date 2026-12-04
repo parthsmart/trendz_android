@@ -156,6 +156,33 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
         private set
     var lobbyOffline by mutableStateOf(false)
         private set
+    var social by mutableStateOf<JSONObject?>(null)
+        private set
+    var presentIds by mutableStateOf(emptySet<String>())
+        private set
+
+    private suspend fun loadFriends(refresh: Boolean = false) {
+        val latest = withContext(Dispatchers.IO) { service.friends() }
+        if (refresh && (social == null || busy)) return
+        social = latest
+        val friendIds = latest.optJSONArray("friends").playerIds()
+        val blocked = latest.optJSONArray("blocked").playerIds()
+        online = online.filterNot { it.getString("id") in blocked }.map {
+            JSONObject(it.toString()).put("friend", it.getString("id") in friendIds)
+        }
+    }
+
+    fun openFriends() = task { loadFriends() }
+    fun closeFriends() {
+        if (busy) return
+        social = null
+        error = ""
+    }
+
+    fun friendAction(action: FriendAction, id: String) = task {
+        withContext(Dispatchers.IO) { service.changeFriendRequest(action, id) }
+        loadFriends()
+    }
 
     internal suspend fun trackPlayers() {
         val account = service
@@ -166,6 +193,7 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
                         withContext(Dispatchers.IO) { account.onlinePlayers(ids) }
                     }
                     if (account === service) {
+                        presentIds = ids
                         online = players
                         presenceReady = true
                     }
@@ -176,6 +204,7 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
                 // Rejoin with the current sign-in after the lobby reconnects.
             } finally {
                 if (account === service) {
+                    presentIds = emptySet()
                     online = emptyList()
                     presenceReady = false
                 }
@@ -241,6 +270,16 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
         if (busy || !watchDuels) return
         requests.withLock {
             if (busy || !watchDuels) return
+            if (social != null) {
+                try {
+                    loadFriends(refresh = true)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Preserve the last successful list until the next refresh.
+                }
+                return
+            }
             val rows = try {
                 withContext(Dispatchers.IO) { service.inbox() }
             } catch (e: CancellationException) {
@@ -276,6 +315,8 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
 
     fun home() = task { challengeOptions = null; sentMessage = ""; selected = null; resultRow = null; result = ""; loadInbox() }
     fun signOut() = task {
+        social = null
+        presentIds = emptySet()
         lobby = null
         lobbyOffline = false
         online = emptyList()

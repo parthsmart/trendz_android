@@ -85,6 +85,28 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
 
     fun lobby() = JSONObject(authorized("$project/rest/v1/rpc/my_live_duels", JSONObject()))
 
+    fun friends(): JSONObject {
+        val home = JSONObject(authorized("$project/rest/v1/rpc/social_home", JSONObject()))
+        check(home.optBoolean("ok")) { "Friends are unavailable for this account." }
+        return home
+    }
+
+    fun changeFriendRequest(action: FriendAction, id: String) {
+        val args = JSONObject().put(if (action == FriendAction.ADD) "p_to" else "p_id", id)
+        if (action == FriendAction.ACCEPT || action == FriendAction.DECLINE) {
+            args.put("p_accept", action == FriendAction.ACCEPT)
+        }
+        val reply = JSONObject(authorized("$project/rest/v1/rpc/${action.rpc}", args))
+        check(reply.optBoolean("ok")) {
+            when (reply.optString("code")) {
+                "TOO_SOON", "SLOW_DOWN" -> "Please wait before sending another request."
+                "TOO_MANY_PENDING" -> "You have too many pending requests."
+                "DISABLED" -> "Your centre has turned off friend requests."
+                else -> "Request unavailable. Reopen Friends to update the list."
+            }
+        }
+    }
+
     fun onlinePlayers(ids: Set<String>): List<JSONObject> {
         if (ids.isEmpty()) return emptyList()
         val social = try {
