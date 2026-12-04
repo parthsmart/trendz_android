@@ -148,6 +148,39 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
 
     internal var live by mutableStateOf<LiveRace?>(null)
         private set
+    internal var dashboard by mutableStateOf<StudentHome?>(null)
+        private set
+    var showInbox by mutableStateOf(false)
+    internal var rush by mutableStateOf<RushSprint?>(null)
+        private set
+
+    fun openRush() = task {
+        if (rush != null) return@task
+        val start = withContext(Dispatchers.IO) { service.startRush() }
+        rush = RushSprint(start, SystemClock.elapsedRealtime())
+    }
+
+    fun finishRush() = task {
+        val run = rush ?: return@task
+        if (run.result != null) return@task
+        run.ended = true
+        run.result = withContext(Dispatchers.IO) { service.submitRush(run) }
+    }
+
+    fun leaveRush() {
+        if (busy) return
+        rush = null
+        error = ""
+    }
+
+    internal suspend fun refreshDashboard() {
+        val account = service
+        requests.withLock {
+            if (account !== service || !watchDuels || social != null || showInbox) return
+            val updated = withContext(Dispatchers.IO) { account.studentHome() }
+            dashboard = updated
+        }
+    }
     var lobby by mutableStateOf<JSONObject?>(null)
         private set
     var online by mutableStateOf(emptyList<JSONObject>())
@@ -263,7 +296,7 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
     }
 
     internal val watchDuels: Boolean
-        get() = signedIn && live == null && round == null && selected == null && challengeOptions == null &&
+        get() = signedIn && rush == null && live == null && round == null && selected == null && challengeOptions == null &&
             (result.isBlank() || resultRow?.duelSection() == DuelSection.WAITING)
 
     internal suspend fun refreshVisibleDuels() {
@@ -315,6 +348,8 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
 
     fun home() = task { challengeOptions = null; sentMessage = ""; selected = null; resultRow = null; result = ""; loadInbox() }
     fun signOut() = task {
+        dashboard = null
+        showInbox = false
         social = null
         presentIds = emptySet()
         lobby = null

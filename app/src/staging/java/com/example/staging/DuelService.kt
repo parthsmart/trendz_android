@@ -85,6 +85,28 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
 
     fun lobby() = JSONObject(authorized("$project/rest/v1/rpc/my_live_duels", JSONObject()))
 
+    fun startRush() = JSONObject(authorized("$api/api/drill", JSONObject()
+        .put("action", "rush_start").put("seconds", 60).put("mix", "add_sub").put("variant", "classic")))
+
+    fun submitRush(run: RushSprint) = JSONObject(authorized("$api/api/drill", JSONObject()
+        .put("action", "rush_submit").put("session_id", run.session.getString("session_id"))
+        .put("answers", run.answers).put("used_seconds", run.duration)))
+
+    fun studentHome(): StudentHome {
+        val student = JSONObject().put("p_student", studentId)
+        fun read(name: String, args: JSONObject = JSONObject()): String? = try {
+            authorized("$project/rest/v1/rpc/$name", args)
+        } catch (_: IOException) {
+            null
+        }
+        return StudentHome(
+            read("my_xp_summary", student)?.let { JSONObject(it) },
+            read("arena_summary")?.let { JSONObject(it).optJSONObject("league") },
+            read("todo_for", student)?.let { JSONArray(it) },
+            read("my_rush_bests")?.let { JSONArray(it) }
+        )
+    }
+
     fun friends(): JSONObject {
         val home = JSONObject(authorized("$project/rest/v1/rpc/social_home", JSONObject()))
         check(home.optBoolean("ok")) { "Friends are unavailable for this account." }

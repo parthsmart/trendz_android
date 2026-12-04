@@ -33,7 +33,7 @@ internal fun LiveLobby(model: StagingModel) {
             }
         }
     } else if (model.social == null) {
-        LiveBanner(!model.busy, model::playNow)
+        if (!model.showInbox) LiveBanner(!model.busy, model::playNow)
         if (model.online.isNotEmpty()) {
             Text("Online now", style = MaterialTheme.typography.titleLarge)
             model.online.forEach { player ->

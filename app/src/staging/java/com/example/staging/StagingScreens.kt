@@ -28,6 +28,16 @@ import org.json.JSONObject
 internal fun StagingDuels(model: StagingModel = viewModel()) {
     val owner = LocalLifecycleOwner.current
     if (model.watchDuels && model.result.isBlank()) {
+        if (!model.showInbox && model.social == null) {
+            LaunchedEffect(owner, model) {
+                owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                    while (true) {
+                        model.refreshDashboard()
+                        delay(60000)
+                    }
+                }
+            }
+        }
         LaunchedEffect(owner, model) {
             owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 launch { model.trackPlayers() }
@@ -72,6 +82,7 @@ internal fun StagingDuels(model: StagingModel = viewModel()) {
                         visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
                     Button({ model.login(id, password); password = "" }, enabled = !model.busy && id.isNotBlank() && password.isNotEmpty()) { Text("Sign in") }
                 }
+                model.rush != null -> RushScreen(model, requireNotNull(model.rush))
                 model.live != null -> LiveRaceScreen(requireNotNull(model.live), model::exitRace)
                 model.round != null -> TimedRound(model, requireNotNull(model.round))
                 model.result.isNotBlank() -> {
@@ -107,7 +118,10 @@ internal fun StagingDuels(model: StagingModel = viewModel()) {
                     LiveLobby(model)
                     FriendsScreen(model, requireNotNull(model.social))
                 }
+                !model.showInbox -> StudentGameHome(model)
                 else -> {
+                    BackHandler { model.showInbox = false }
+                    TextButton({ model.showInbox = false }) { Text("← Home") }
                     LiveLobby(model)
                     Text("Your duels", style = MaterialTheme.typography.headlineMedium)
                     Button(model::chooseClassmate, enabled = !model.busy) { Text("Challenge a classmate") }
