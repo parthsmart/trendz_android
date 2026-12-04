@@ -12,6 +12,8 @@ import androidx.lifecycle.viewModelScope
 import com.example.ui.theme.TrendzTrackerTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -146,6 +148,80 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
 
     internal var live by mutableStateOf<LiveRace?>(null)
         private set
+    var lobby by mutableStateOf<JSONObject?>(null)
+        private set
+    var online by mutableStateOf(emptyList<JSONObject>())
+        private set
+    var presenceReady by mutableStateOf(false)
+        private set
+    var lobbyOffline by mutableStateOf(false)
+        private set
+
+    internal suspend fun trackPlayers() {
+        val account = service
+        while (account === service && signedIn) {
+            try {
+                account.presence().distinctUntilChanged().collect { ids ->
+                    val players = requests.withLock {
+                        withContext(Dispatchers.IO) { account.onlinePlayers(ids) }
+                    }
+                    if (account === service) {
+                        online = players
+                        presenceReady = true
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Rejoin with the current sign-in after the lobby reconnects.
+            } finally {
+                if (account === service) {
+                    online = emptyList()
+                    presenceReady = false
+                }
+            }
+            delay(5000)
+        }
+    }
+
+    internal suspend fun updateLobby() {
+        if (busy || !watchDuels) return
+        requests.withLock {
+            if (busy || !watchDuels) return
+            val next = try {
+                withContext(Dispatchers.IO) { service.lobby() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                lobbyOffline = true
+                return
+            }
+            if (busy || !watchDuels) return
+            lobbyOffline = false
+            val pending = lobby?.optJSONArray("sent")?.optJSONObject(0)?.optString("id")
+            lobby = next
+            if (pending != null && pending == next.optString("active")) enterLive(pending)
+        }
+    }
+
+    private fun enterLive(id: String) {
+        lobby = null
+        live = LiveRace(service, requests, id)
+    }
+
+    fun invite(player: JSONObject) = task {
+        val sent = withContext(Dispatchers.IO) { service.invite(player.getString("id")) }
+        val id = sent.getString("duel_id")
+        if (sent.optBoolean("invited")) {
+            lobby = JSONObject().put("sent", JSONArray().put(JSONObject()
+                .put("id", id).put("to_name", player.getString("display_name"))))
+        } else enterLive(id)
+    }
+
+    fun respond(id: String, accept: Boolean?) = task {
+        withContext(Dispatchers.IO) { service.respond(id, accept) }
+        if (accept == true) enterLive(id) else lobby = null
+    }
 
     fun playNow() {
         if (!busy && live == null) live = LiveRace(service, requests)
@@ -200,6 +276,10 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
 
     fun home() = task { challengeOptions = null; sentMessage = ""; selected = null; resultRow = null; result = ""; loadInbox() }
     fun signOut() = task {
+        lobby = null
+        lobbyOffline = false
+        online = emptyList()
+        presenceReady = false
         resultRow = null
         challengeOptions = null
         sentMessage = ""

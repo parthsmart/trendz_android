@@ -21,11 +21,23 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.example.ui.components.*
 import com.example.ui.screens.*
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 @Composable
 internal fun StagingDuels(model: StagingModel = viewModel()) {
     val owner = LocalLifecycleOwner.current
+    if (model.watchDuels && model.result.isBlank()) {
+        LaunchedEffect(owner, model) {
+            owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                launch { model.trackPlayers() }
+                while (true) {
+                    model.updateLobby()
+                    delay(3000)
+                }
+            }
+        }
+    }
     if (model.watchDuels) {
         LaunchedEffect(owner, model) {
             owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -88,7 +100,7 @@ internal fun StagingDuels(model: StagingModel = viewModel()) {
                 }
                 model.challengeOptions != null -> ChallengeForm(model, requireNotNull(model.challengeOptions))
                 else -> {
-                    LiveBanner(!model.busy, model::playNow)
+                    LiveLobby(model)
                     Text("Your duels", style = MaterialTheme.typography.headlineMedium)
                     Button(model::chooseClassmate, enabled = !model.busy) { Text("Challenge a classmate") }
                     if (model.sentMessage.isNotEmpty()) Text(model.sentMessage)

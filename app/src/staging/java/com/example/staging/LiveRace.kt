@@ -18,8 +18,8 @@ internal fun serverTime(value: String): Long {
     return requireNotNull(SimpleDateFormat(pattern, Locale.US).parse(normalized)).time
 }
 
-internal class LiveRace(private val service: DuelService, private val requests: Mutex) {
-    var id by mutableStateOf<String?>(null)
+internal class LiveRace(private val service: DuelService, private val requests: Mutex, initialId: String? = null) {
+    var id by mutableStateOf(initialId)
         private set
     var state by mutableStateOf<JSONObject?>(null)
         private set

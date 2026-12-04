@@ -144,6 +144,7 @@ dependencies {
   // implementation(libs.retrofit)
   testImplementation(libs.androidx.compose.ui.test.junit4)
   "stagingImplementation"(libs.androidx.compose.ui.test.manifest)
+  "stagingImplementation"("com.squareup.okhttp3:okhttp:4.12.0")
   testImplementation(libs.androidx.core)
   testImplementation(libs.androidx.junit)
   testImplementation(libs.junit)

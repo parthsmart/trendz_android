@@ -12,7 +12,7 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
     private val api = "http://127.0.0.1:3107"
     private val project = "https://xhgzbbkvwojwfbexvcmh.supabase.co"
     private var publicKey = ""
-    private var token = ""
+    @Volatile private var token = ""
     private var refresh = ""
 
     private fun request(url: String, body: JSONObject? = null, headers: Map<String, String> = emptyMap()): String {
@@ -80,6 +80,39 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
     }
 
     fun match(action: String) = JSONObject(authorized("$api/api/drill", JSONObject().put("action", action)))
+
+    fun presence() = lobbyPresence(project, publicKey, token, studentId)
+
+    fun lobby() = JSONObject(authorized("$project/rest/v1/rpc/my_live_duels", JSONObject()))
+
+    fun onlinePlayers(ids: Set<String>): List<JSONObject> {
+        if (ids.isEmpty()) return emptyList()
+        val social = try {
+            JSONObject(authorized("$project/rest/v1/rpc/social_home", JSONObject()))
+        } catch (e: ApiError) {
+            // Older staging projects have the live lobby before the social module.
+            if (e.status != 404 || e.message?.contains("social_home") != true) throw e
+            JSONObject()
+        }
+        val blocked = social.optJSONArray("blocked").playerIds()
+        val friends = social.optJSONArray("friends").playerIds()
+        val players = JSONArray(authorized("$project/rest/v1/rpc/live_duel_online_players",
+            JSONObject().put("p_ids", JSONArray((ids - blocked).take(300)))))
+        return List(players.length()) { players.getJSONObject(it) }
+            .filter { it.getString("id") in friends || it.optBoolean("classmate") }
+            .map { it.put("friend", it.getString("id") in friends) }
+            .sortedByDescending { it.optBoolean("friend") }
+    }
+
+    fun invite(opponent: String) = JSONObject(authorized("$api/api/drill",
+        JSONObject().put("action", "live_invite").put("opponent_id", opponent)))
+
+    fun respond(id: String, accept: Boolean?) {
+        val action = if (accept == null) "live_duel_cancel" else "live_duel_respond"
+        val args = JSONObject().put("p_duel", id).put("p_accept", accept)
+        val reply = JSONObject(authorized("$project/rest/v1/rpc/$action", args))
+        check(reply.optBoolean("ok")) { reply.optString("error", "This challenge has ended.") }
+    }
 
     fun rematch(id: String) = JSONObject(authorized("$api/api/drill",
         JSONObject().put("action", "live_rematch").put("duel_id", id)))
