@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.*
 import androidx.lifecycle.AndroidViewModel
@@ -24,6 +25,7 @@ import org.json.JSONObject
 class StagingActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         setContent { TrendzTrackerTheme { StagingDuels() } }
     }
 }
