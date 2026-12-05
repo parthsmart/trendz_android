@@ -102,6 +102,9 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
         val id = run.data.getString("session_id")
         return if (run.config.flash) JSONObject(authorized("$project/rest/v1/rpc/flash_submit",
             JSONObject().put("p_session", id).put("p_answer", run.input.toLong())))
+        else if (run.config.elements) JSONObject(authorized("$api/api/drill", JSONObject()
+            .put("action", "submit").put("session_id", id).put("answers", run.worksheetPayload())
+            .put("duration_seconds", run.used)))
         else submit(id, run.answers, run.used)
     }
 

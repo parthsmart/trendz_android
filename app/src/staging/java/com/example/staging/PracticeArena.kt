@@ -57,7 +57,7 @@ internal fun PracticeArena(model: StagingModel) {
     val modes = model.arena.orEmpty()
     if (modes.isEmpty()) Text("No practice is unlocked yet. Ask your teacher to check your access.")
     modes.forEach { mode ->
-        val native = mode == PracticeMode.Basics || mode == PracticeMode.Flash
+        val native = mode == PracticeMode.Basics || mode == PracticeMode.Flash || mode == PracticeMode.Elements
         ElevatedCard({ if (native) model.configureTraining(mode) else model.practice(mode) }, Modifier.fillMaxWidth(), enabled = !model.busy) {
             Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {

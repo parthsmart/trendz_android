@@ -10,6 +10,30 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class GameHomeTest {
+    @Test fun worksheetPreservesBlankSlotsAndLocksAtDeadline() {
+        val config = TrainingConfig(false, "ratio", elements = true)
+        assertEquals("ratio", config.payload().getString("drill"))
+        val run = TrainingRun(config, JSONObject("""{"questions":["a","b","c"],"time_limit_seconds":30}"""), 0)
+        assertEquals(false, run.freeze(3100))
+        run.write("4/7", 3200)
+        run.move(1, 3300)
+        run.move(1, 3400)
+        run.write("1/2", 3500)
+        run.move(-2, 3600)
+        run.write("2/7", 3700)
+        run.write("9", 33000)
+        assertEquals(true, run.freeze(33000))
+        assertEquals("2/7", run.worksheetPayload().getString(0))
+        assertEquals(true, run.worksheetPayload().isNull(1))
+        assertEquals("1/2", run.worksheetPayload().getString(2))
+    }
+
+    @Test fun elementsOnlyListsEnabledAndPermittedDrills() {
+        val rule = JSONObject("""{"drills":["Day Codes","modulo","unknown"]}""")
+        assertEquals(setOf("day_codes"), trainingChoices(PracticeMode.Elements, rule, org.json.JSONArray()).keys)
+        assertEquals(23, elementCatalogue.size)
+    }
+
     @Test fun nativeOptionsRespectCategoryNamesAndRestrictedFlashModes() {
         val categories = org.json.JSONArray("""[{"id":"a","name":"1D 4R"},{"id":"b","name":"2D 4R"}]""")
         val rule = JSONObject("""{"categories":["1d4r"],"modes":["add_sub"]}""")

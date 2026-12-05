@@ -29,6 +29,7 @@ private fun Presets(label: String, values: List<Int>, current: Int, change: (Int
 internal fun TrainingScreen(model: StagingModel, options: TrainingOptions) {
     val run = model.trainingRun
     val flash = options.mode == PracticeMode.Flash
+    val elements = options.mode == PracticeMode.Elements
     var confirm by remember(run) { mutableStateOf(false) }
     fun leave() {
         if (run != null && run.result == null) confirm = true else model.backTraining()
@@ -63,7 +64,14 @@ internal fun TrainingScreen(model: StagingModel, options: TrainingOptions) {
             }
         }
     }
-    if (flash) {
+    if (elements) {
+        elementCatalogue[choice]?.let { drill ->
+            Text(drill.group, style = MaterialTheme.typography.labelLarge)
+            Text("${drill.count} questions · ${drill.seconds}s", style = MaterialTheme.typography.titleLarge)
+            Text(drill.hint)
+            Text("Skip and return to any question before time runs out.")
+        }
+    } else if (flash) {
         Presets("Digits", (1..5).toList(), digits) { digits = it }
         Presets("Numbers", listOf(5, 10, 20, 50), count) { count = it }
         Presets("Milliseconds per number", listOf(200, 300, 500, 1000), speed) { speed = it }
@@ -72,7 +80,7 @@ internal fun TrainingScreen(model: StagingModel, options: TrainingOptions) {
         Presets("Seconds", listOf(30, 60, 120, 300), seconds) { seconds = it }
         Text("Tap Next to lock in each answer before time runs out.")
     }
-    Button({ model.startTraining(TrainingConfig(flash, choice, seconds, digits, count, speed)) },
+    Button({ model.startTraining(TrainingConfig(flash, choice, seconds, digits, count, speed, elements)) },
         Modifier.fillMaxWidth().heightIn(min = 54.dp), enabled = !model.busy && choice in options.choices) {
         Text("Start round")
     }
@@ -83,11 +91,11 @@ internal fun TrainingScreen(model: StagingModel, options: TrainingOptions) {
 private fun TrainingPlayer(model: StagingModel, run: TrainingRun) {
     val flash = run.config.flash
     var now by remember(run) { mutableLongStateOf(elapsedRealtime()) }
-    val complete = !flash && (now >= run.end || run.answers.size == run.items.length())
+    val complete = !flash && (now >= run.end || (!run.config.elements && run.answers.size == run.items.length()))
     LaunchedEffect(run, run.frozen, complete) {
         if (run.frozen) return@LaunchedEffect
         if (complete) {
-            if (run.answers.isNotEmpty()) model.finishTraining()
+            if (run.answers.any { it.isNotBlank() }) model.finishTraining()
             return@LaunchedEffect
         }
         while (now < run.end) {
@@ -103,15 +111,17 @@ private fun TrainingPlayer(model: StagingModel, run: TrainingRun) {
             } else "${result.optInt("correct")} of ${result.optInt("attempted")} correct",
                 style = MaterialTheme.typography.headlineLarge)
             if (flash) Text("Your answer  ${run.input}    ·    Total  ${result.optString("expected")}")
+            if (run.config.elements) Text("${run.answers.count { it.isBlank() }} unanswered")
             Text("Round saved")
             Button(model::backTraining) { Text("Play again") }
         }
         run.frozen -> if (model.busy) Text("Saving…") else Button(model::finishTraining) { Text("Retry save") }
-        complete -> if (run.answers.isEmpty()) {
+        complete -> if (run.answers.none { it.isNotBlank() }) {
             Text("Time’s up. No answers were submitted.")
             Button(model::backTraining) { Text("Try again") }
         }
         now < run.start -> Text("Get ready · ${(run.start - now + 999) / 1000}", style = MaterialTheme.typography.headlineLarge)
+        run.config.elements -> ElementPlayer(run, now, model)
         flash && now < run.end -> {
             val index = ((now - run.start) / run.speed).toInt()
             LinearProgressIndicator(progress = { (index + 1f) / run.items.length() }, modifier = Modifier.fillMaxWidth())

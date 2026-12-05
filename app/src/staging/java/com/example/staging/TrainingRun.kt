@@ -17,6 +17,11 @@ internal fun trainingChoices(mode: PracticeMode, rule: JSONObject, rows: JSONArr
             .filterKeys { allowed == null || it in allowed }
     }
     fun norm(s: String) = s.lowercase().replace(Regex("[^a-z0-9]"), "")
+    if (mode == PracticeMode.Elements) {
+        val drills = keys("drills").orEmpty().map(::norm)
+        return elementCatalogue.filterKeys { rule.opt("all") == true || norm(it) in drills }
+            .mapValues { it.value.title }
+    }
     val allowed = keys("categories").orEmpty().map(::norm).filter(String::isNotEmpty)
     return buildMap {
         repeat(rows.length()) { i ->
@@ -29,9 +34,10 @@ internal fun trainingChoices(mode: PracticeMode, rule: JSONObject, rows: JSONArr
 }
 
 internal data class TrainingConfig(val flash: Boolean, val key: String, val seconds: Int = 60,
-    val digits: Int = 1, val count: Int = 10, val speed: Int = 1000) {
+    val digits: Int = 1, val count: Int = 10, val speed: Int = 1000, val elements: Boolean = false) {
     fun payload(): JSONObject = if (flash) JSONObject().put("p_settings", JSONObject()
         .put("mode", key).put("digits", digits).put("count", count).put("speed_ms", speed))
+    else if (elements) JSONObject().put("action", "start").put("drill", key)
     else JSONObject().put("action", "start").put("kind", "basics").put("category_id", key)
         .put("mode", "timed").put("seconds", seconds)
 }
@@ -43,6 +49,20 @@ internal class TrainingRun(val config: TrainingConfig, val data: JSONObject, cre
     val end = start + if (config.flash) items.length() * speed.toLong()
         else data.getInt("time_limit_seconds") * 1000L
     val answers = mutableStateListOf<String>()
+    var cursor by mutableIntStateOf(0)
+        private set
+    init {
+        if (config.elements) repeat(items.length()) { answers.add("") }
+    }
+    fun worksheetPayload() = JSONArray().also { array ->
+        answers.forEach { array.put(if (it.isBlank()) JSONObject.NULL else it.trim()) }
+    }
+    fun move(delta: Int, now: Long) {
+        if (config.elements && accepts(now)) cursor = (cursor + delta).coerceIn(0, items.length() - 1)
+    }
+    fun write(value: String, now: Long) {
+        if (config.elements && accepts(now) && value.length <= 30) answers[cursor] = value
+    }
     var input by mutableStateOf("")
         private set
     var used by mutableIntStateOf(0)
@@ -50,7 +70,7 @@ internal class TrainingRun(val config: TrainingConfig, val data: JSONObject, cre
     var result by mutableStateOf<JSONObject?>(null)
     val frozen get() = used != 0
     fun accepts(now: Long) = !frozen && if (config.flash) now >= end
-        else now in start until end && answers.size < items.length()
+        else now in start until end && (config.elements || answers.size < items.length())
     fun edit(value: String, now: Long) {
         if (accepts(now) && value.removePrefix("-").length <= 10) input = value
     }
@@ -64,7 +84,7 @@ internal class TrainingRun(val config: TrainingConfig, val data: JSONObject, cre
         if (frozen) return true
         if (config.flash) {
             if (!accepts(now) || input.toLongOrNull() == null) return false
-        } else if (answers.isEmpty()) return false
+        } else if (answers.none { it.isNotBlank() }) return false
         used = ((now.coerceAtMost(end) - start + 500) / 1000).toInt().coerceAtLeast(1)
         return true
     }
