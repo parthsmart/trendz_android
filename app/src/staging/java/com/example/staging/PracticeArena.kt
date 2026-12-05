@@ -26,7 +26,7 @@ internal fun practiceModes(access: JSONObject): List<PracticeMode> {
     return PracticeMode.entries.filter { mode ->
         val rule = settings.optJSONObject(mode.key) ?: return@filter false
         if (rule.opt("allowed") == false) return@filter false
-        if (mode == PracticeMode.Flash) return@filter rule.opt("allowed") == true
+        if (mode == PracticeMode.Flash) return@filter rule.opt("allowed") == true && trainingChoices(mode, rule, org.json.JSONArray()).isNotEmpty()
         if (mode == PracticeMode.Main && (access.opt("main_round_eligible") != true || rule.opt("eligible") == false)) return@filter false
         val field = when (mode) {
             PracticeMode.Elements -> "drills"
@@ -47,13 +47,18 @@ internal fun practiceModes(access: JSONObject): List<PracticeMode> {
 
 @Composable
 internal fun PracticeArena(model: StagingModel) {
+    model.training?.let { options ->
+        TrainingScreen(model, options)
+        return
+    }
     BackHandler { model.closePractice() }
     TextButton(model::closePractice, enabled = !model.busy) { Text("← Home") }
     Text("Practice Arena", style = MaterialTheme.typography.headlineLarge)
     val modes = model.arena.orEmpty()
     if (modes.isEmpty()) Text("No practice is unlocked yet. Ask your teacher to check your access.")
     modes.forEach { mode ->
-        ElevatedCard({ model.practice(mode) }, Modifier.fillMaxWidth(), enabled = !model.busy) {
+        val native = mode == PracticeMode.Basics || mode == PracticeMode.Flash
+        ElevatedCard({ if (native) model.configureTraining(mode) else model.practice(mode) }, Modifier.fillMaxWidth(), enabled = !model.busy) {
             Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(mode.title, style = MaterialTheme.typography.titleLarge)

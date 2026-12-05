@@ -169,6 +169,33 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
         practice = mode to withContext(Dispatchers.IO) { service.practiceSession(mode) }
     }
 
+    internal var training by mutableStateOf<TrainingOptions?>(null)
+        private set
+    internal var trainingRun by mutableStateOf<TrainingRun?>(null)
+        private set
+
+    internal fun configureTraining(mode: PracticeMode) = task {
+        training = withContext(Dispatchers.IO) { service.trainingOptions(mode) }
+    }
+
+    internal fun startTraining(config: TrainingConfig) = task {
+        if (trainingRun != null || training?.choices?.containsKey(config.key) != true) return@task
+        val data = withContext(Dispatchers.IO) { service.beginTraining(config) }
+        trainingRun = TrainingRun(config, data, SystemClock.elapsedRealtime())
+    }
+
+    fun finishTraining() = task {
+        val run = trainingRun ?: return@task
+        if (run.result != null || !run.freeze(SystemClock.elapsedRealtime())) return@task
+        run.result = withContext(Dispatchers.IO) { service.saveTraining(run) }
+    }
+
+    fun backTraining() {
+        if (busy) return
+        error = ""
+        if (trainingRun != null) trainingRun = null else training = null
+    }
+
     fun closePractice() {
         if (busy) return
         error = ""
@@ -381,6 +408,8 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
     fun signOut() = task {
         dashboard = null
         arena = null
+        training = null
+        trainingRun = null
         practice = null
         showInbox = false
         social = null

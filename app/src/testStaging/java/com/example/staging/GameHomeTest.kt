@@ -10,6 +10,40 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class GameHomeTest {
+    @Test fun nativeOptionsRespectCategoryNamesAndRestrictedFlashModes() {
+        val categories = org.json.JSONArray("""[{"id":"a","name":"1D 4R"},{"id":"b","name":"2D 4R"}]""")
+        val rule = JSONObject("""{"categories":["1d4r"],"modes":["add_sub"]}""")
+        assertEquals(setOf("a"), trainingChoices(PracticeMode.Basics, rule, categories).keys)
+        assertEquals(setOf("add_sub"), trainingChoices(PracticeMode.Flash, rule, categories).keys)
+    }
+
+    @Test fun basicsRejectsLateAnswersAndFreezesRetryDuration() {
+        val run = TrainingRun(TrainingConfig(false, "a"),
+            JSONObject("""{"questions":[{},{}],"time_limit_seconds":30}"""), 1000)
+        run.edit("4", 3999)
+        assertEquals("", run.input)
+        run.edit("7", 5000)
+        run.next(5100)
+        run.next(5101)
+        run.edit("3", 34000)
+        assertEquals(listOf("7"), run.answers.toList())
+        assertEquals("", run.input)
+        assertEquals(true, run.freeze(35000))
+        run.freeze(40000)
+        assertEquals(30, run.used)
+    }
+
+    @Test fun flashLocksAnswerUntilSequenceEndsAndOnSubmission() {
+        val run = TrainingRun(TrainingConfig(true, "add_sub"),
+            JSONObject("""{"numbers":[3,-1],"settings":{"speed_ms":300}}"""), 0)
+        run.edit("1", 3599)
+        assertEquals(false, run.freeze(3599))
+        run.edit("2", 3600)
+        assertEquals(true, run.freeze(3700))
+        run.edit("3", 3800)
+        assertEquals("2", run.input)
+    }
+
     @Test fun arenaHonoursEligibilityAndOverrides() {
         val access = JSONObject("""{"ok":true,"main_round_eligible":false,"settings":{"main_round":{"all":true},"flash":{"allowed":false},"basics":{"categories":["1d4r"]},"elements":{"topics":{"a":{"allowed":true,"drills":["x"]}}},"memoriad":{"modules":[]}}}""")
         assertEquals(listOf(PracticeMode.Basics, PracticeMode.Elements), practiceModes(access))

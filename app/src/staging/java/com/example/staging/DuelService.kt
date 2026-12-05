@@ -70,7 +70,7 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
         authenticate("password", JSONObject().put("email", email).put("password", password))
     }
 
-    private fun authorized(url: String, body: JSONObject): String {
+    private fun authorized(url: String, body: JSONObject?): String {
         fun send() = request(url, body, mapOf("Authorization" to "Bearer $token", "apikey" to publicKey))
         return try { send() } catch (e: ApiError) {
             if (e.status != 401) throw e
@@ -81,6 +81,29 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
 
     fun practiceAccess() = JSONObject(authorized("$project/rest/v1/rpc/get_student_effective_access",
         JSONObject().put("p_student_id", studentId)))
+
+    fun trainingOptions(mode: PracticeMode): TrainingOptions {
+        val access = practiceAccess()
+        require(mode in practiceModes(access)) { "Access changed. Refresh the Arena." }
+        val rule = access.getJSONObject("settings").getJSONObject(mode.key)
+        val categories = if (mode == PracticeMode.Basics) JSONArray(authorized(
+            "$project/rest/v1/categories?select=id,name&active=eq.true&section=eq.basics&order=sort_order.asc", null))
+            else JSONArray()
+        return TrainingOptions(mode, trainingChoices(mode, rule, categories))
+    }
+
+    fun beginTraining(config: TrainingConfig): JSONObject {
+        val body = config.payload()
+        return JSONObject(if (config.flash) authorized("$project/rest/v1/rpc/flash_start", body)
+            else authorized("$api/api/drill", body))
+    }
+
+    fun saveTraining(run: TrainingRun): JSONObject {
+        val id = run.data.getString("session_id")
+        return if (run.config.flash) JSONObject(authorized("$project/rest/v1/rpc/flash_submit",
+            JSONObject().put("p_session", id).put("p_answer", run.input.toLong())))
+        else submit(id, run.answers, run.used)
+    }
 
     fun practiceSession(mode: PracticeMode): JSONObject {
         configure()
