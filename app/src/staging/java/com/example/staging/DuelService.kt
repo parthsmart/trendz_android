@@ -79,6 +79,31 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
         }
     }
 
+    fun practiceAccess() = JSONObject(authorized("$project/rest/v1/rpc/get_student_effective_access",
+        JSONObject().put("p_student_id", studentId)))
+
+    fun practiceSession(mode: PracticeMode): JSONObject {
+        configure()
+        require(mode in practiceModes(practiceAccess())) { "Practice access changed. Reopen the Arena." }
+        val user = JSONObject(request("$project/auth/v1/user", null,
+            mapOf("Authorization" to "Bearer $token", "apikey" to publicKey)))
+        require(user.getString("id") == studentId)
+        val payload = JSONObject(String(android.util.Base64.decode(token.split('.')[1], android.util.Base64.URL_SAFE)))
+        val expiry = payload.getLong("exp")
+        if (expiry < System.currentTimeMillis() / 1000 + 900) {
+            authenticate("refresh_token", JSONObject().put("refresh_token", refresh))
+        }
+        return sessionForPractice(user)
+    }
+
+    private fun sessionForPractice(user: JSONObject): JSONObject {
+        val payload = JSONObject(String(android.util.Base64.decode(token.split('.')[1], android.util.Base64.URL_SAFE)))
+        require(payload.getString("sub") == user.getString("id"))
+        return JSONObject().put("access_token", token).put("token_type", "bearer")
+            // The web client requires a nonempty field. Only Android can renew this session.
+            .put("user", user).put("expires_at", payload.getLong("exp")).put("refresh_token", "android-managed")
+    }
+
     fun match(action: String) = JSONObject(authorized("$api/api/drill", JSONObject().put("action", action)))
 
     fun presence() = lobbyPresence(project, publicKey, token, studentId)

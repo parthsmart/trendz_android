@@ -74,6 +74,10 @@ internal fun StudentGameHome(model: StagingModel) {
             Text("+${xp.optInt("today_xp")} today", style = MaterialTheme.typography.labelLarge)
         }
     }
+    FilledTonalButton(model::openArena, Modifier.fillMaxWidth().heightIn(min = 54.dp), enabled = !model.busy) {
+        Text("Practice Arena", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+        Text("Train →")
+    }
     val league = home?.league
     if (league != null || rating != null) {
         OutlinedCard(Modifier.fillMaxWidth()) {

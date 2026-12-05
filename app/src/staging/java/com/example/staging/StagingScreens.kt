@@ -26,6 +26,10 @@ import org.json.JSONObject
 
 @Composable
 internal fun StagingDuels(model: StagingModel = viewModel()) {
+    model.practice?.let { (mode, session) ->
+        PracticeRoom(mode, session, model::closePractice)
+        return
+    }
     val owner = LocalLifecycleOwner.current
     if (model.watchDuels && model.result.isBlank()) {
         if (!model.showInbox && model.social == null) {
@@ -82,6 +86,7 @@ internal fun StagingDuels(model: StagingModel = viewModel()) {
                         visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
                     Button({ model.login(id, password); password = "" }, enabled = !model.busy && id.isNotBlank() && password.isNotEmpty()) { Text("Sign in") }
                 }
+                model.arena != null -> PracticeArena(model)
                 model.rush != null -> RushScreen(model, requireNotNull(model.rush))
                 model.showRushSetup -> RushSetup(model)
                 model.live != null -> LiveRaceScreen(requireNotNull(model.live), model::exitRace)

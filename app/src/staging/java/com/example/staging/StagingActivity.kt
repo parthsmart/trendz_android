@@ -156,6 +156,25 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
     internal var rush by mutableStateOf<RushSprint?>(null)
         private set
 
+    internal var arena by mutableStateOf<List<PracticeMode>?>(null)
+        private set
+    internal var practice by mutableStateOf<Pair<PracticeMode, JSONObject>?>(null)
+        private set
+
+    fun openArena() = task {
+        arena = withContext(Dispatchers.IO) { practiceModes(service.practiceAccess()) }
+    }
+
+    internal fun practice(mode: PracticeMode) = task {
+        practice = mode to withContext(Dispatchers.IO) { service.practiceSession(mode) }
+    }
+
+    fun closePractice() {
+        if (busy) return
+        error = ""
+        if (practice != null) practice = null else arena = null
+    }
+
     var showRushSetup by mutableStateOf(false)
         private set
 
@@ -308,7 +327,7 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
     }
 
     internal val watchDuels: Boolean
-        get() = signedIn && !showRushSetup && rush == null && live == null && round == null && selected == null && challengeOptions == null &&
+        get() = signedIn && arena == null && !showRushSetup && rush == null && live == null && round == null && selected == null && challengeOptions == null &&
             (result.isBlank() || resultRow?.duelSection() == DuelSection.WAITING)
 
     internal suspend fun refreshVisibleDuels() {
@@ -361,6 +380,8 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
     fun home() = task { challengeOptions = null; sentMessage = ""; selected = null; resultRow = null; result = ""; loadInbox() }
     fun signOut() = task {
         dashboard = null
+        arena = null
+        practice = null
         showInbox = false
         social = null
         presentIds = emptySet()

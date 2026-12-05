@@ -10,6 +10,23 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class GameHomeTest {
+    @Test fun arenaHonoursEligibilityAndOverrides() {
+        val access = JSONObject("""{"ok":true,"main_round_eligible":false,"settings":{"main_round":{"all":true},"flash":{"allowed":false},"basics":{"categories":["1d4r"]},"elements":{"topics":{"a":{"allowed":true,"drills":["x"]}}},"memoriad":{"modules":[]}}}""")
+        assertEquals(listOf(PracticeMode.Basics, PracticeMode.Elements), practiceModes(access))
+        access.put("main_round_eligible", true)
+        assertEquals(PracticeMode.Main, practiceModes(access).last())
+        assertEquals(emptyList<PracticeMode>(), practiceModes(JSONObject("""{"ok":true,"settings":{}}""")))
+    }
+
+    @Test fun practiceNavigationIsScopedToTheChosenModeAndStagingOrigin() {
+        val base = "http://127.0.0.1:3107/pages/"
+        fun allowed(url: String) = permittedPracticePage(android.net.Uri.parse(url), PracticeMode.Basics)
+        assertEquals(true, allowed(base + "basics-practice.html?category=1d4r"))
+        assertEquals(false, allowed(base + "flash.html"))
+        assertEquals(false, allowed(base.replace("3107", "3108") + "basics.html"))
+        assertEquals(false, allowed(base + "../pages/basics.html"))
+    }
+
     @Test fun survivalStopsOnThirdMistakeAndFreezesElapsedTime() {
         for (mode in listOf("classic", "survival")) {
             val run = RushSprint(JSONObject("""{"variant":"$mode","seconds":180,"prep_seconds":3,"questions":[{"answer":1},{"answer":1},{"answer":1},{"answer":1},{"answer":1}]}"""), 0)

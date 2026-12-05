@@ -1,0 +1,137 @@
+package com.example.staging
+
+import android.net.Uri
+import android.webkit.*
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import org.json.JSONObject
+
+internal enum class PracticeMode(val key: String, val title: String, val hint: String, val page: String) {
+    Basics("basics", "Basics", "Build speed and accuracy", "basics"),
+    Flash("flash", "Flash Anzan", "Add numbers as they flash", "flash"),
+    Elements("elements", "Elements", "Train one skill at a time", "elements"),
+    Memory("memoriad", "Memoriad", "Calendar and mental calculation", "memoriad"),
+    Main("main_round", "Main Round", "Jr. MCWC competition practice", "round-scores")
+}
+
+internal fun practiceModes(access: JSONObject): List<PracticeMode> {
+    require(access.opt("ok") == true) { "Couldn’t load practice access. Try again." }
+    val settings = access.getJSONObject("settings")
+    return PracticeMode.entries.filter { mode ->
+        val rule = settings.optJSONObject(mode.key) ?: return@filter false
+        if (rule.opt("allowed") == false) return@filter false
+        if (mode == PracticeMode.Flash) return@filter rule.opt("allowed") == true
+        if (mode == PracticeMode.Main && (access.opt("main_round_eligible") != true || rule.opt("eligible") == false)) return@filter false
+        val field = when (mode) {
+            PracticeMode.Elements -> "drills"
+            PracticeMode.Memory -> "modules"
+            else -> "categories"
+        }
+        val topics = rule.optJSONObject("topics")
+        val openTopic = mode == PracticeMode.Elements && topics != null && topics.keys().asSequence().any {
+            val topic = topics.optJSONObject(it)
+            topic != null && topic.opt("allowed") != false && topic.optJSONArray("drills")?.length() != 0
+        }
+        openTopic || rule.opt("all") == true || (rule.optJSONArray(field)?.length() ?: 0) > 0 ||
+            rule.optJSONObject(field)?.let { map ->
+                map.keys().asSequence().any { map.optJSONObject(it)?.opt("allowed") == true }
+            } == true
+    }
+}
+
+@Composable
+internal fun PracticeArena(model: StagingModel) {
+    BackHandler { model.closePractice() }
+    TextButton(model::closePractice, enabled = !model.busy) { Text("← Home") }
+    Text("Practice Arena", style = MaterialTheme.typography.headlineLarge)
+    val modes = model.arena.orEmpty()
+    if (modes.isEmpty()) Text("No practice is unlocked yet. Ask your teacher to check your access.")
+    modes.forEach { mode ->
+        ElevatedCard({ model.practice(mode) }, Modifier.fillMaxWidth(), enabled = !model.busy) {
+            Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(mode.title, style = MaterialTheme.typography.titleLarge)
+                    Text(mode.hint, style = MaterialTheme.typography.bodySmall)
+                }
+                Text("Open →", color = MaterialTheme.colorScheme.primary)
+            }
+        }
+    }
+    TextButton(model::openArena, enabled = !model.busy) { Text("Refresh access") }
+}
+
+private const val origin = "http://127.0.0.1:3107"
+private const val storageKey = "sb-xhgzbbkvwojwfbexvcmh-auth-token"
+
+internal fun permittedPracticePage(uri: Uri, mode: PracticeMode): Boolean {
+    if (uri.scheme != "http" || uri.encodedAuthority != "127.0.0.1:3107") return false
+    val path = uri.encodedPath
+    return path == "/pages/${mode.page}.html" || when (mode) {
+        PracticeMode.Basics -> path == "/pages/basics-practice.html"
+        PracticeMode.Elements -> path == "/pages/element-drill.html"
+        PracticeMode.Memory -> path == "/pages/memoriad-play.html"
+        else -> false
+    }
+}
+
+@Suppress("SetJavaScriptEnabled")
+@Composable
+internal fun PracticeRoom(mode: PracticeMode, session: JSONObject, exit: () -> Unit) {
+    var confirm by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    BackHandler { confirm = true }
+    if (confirm) AlertDialog(onDismissRequest = { confirm = false },
+        title = { Text("Leave practice?") }, text = { Text("Unsaved answers may be lost.") },
+        confirmButton = { TextButton(exit) { Text("Leave") } },
+        dismissButton = { TextButton({ confirm = false }) { Text("Stay") } })
+    Surface(Modifier.fillMaxSize()) {
+        Column(Modifier.safeDrawingPadding().imePadding()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton({ confirm = true }) { Text("← Arena") }
+                Text(mode.title, style = MaterialTheme.typography.titleMedium)
+            }
+            if (failed) {
+                Text("Couldn’t open practice. Return to the Arena and try again.")
+                Button(exit) { Text("Back to Arena") }
+            } else AndroidView(modifier = Modifier.fillMaxWidth().weight(1f), factory = { context ->
+                WebView(context).apply {
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = true
+                    settings.allowFileAccess = false
+                    settings.allowContentAccess = false
+                    settings.cacheMode = WebSettings.LOAD_NO_CACHE
+                    webViewClient = object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                            if (permittedPracticePage(request.url, mode)) return false
+                            if (request.isForMainFrame) {
+                                if (request.url.path == "/index.html") failed = true else confirm = true
+                            }
+                            return true
+                        }
+                        override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                            if (request.isForMainFrame) failed = true
+                        }
+                        override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
+                            if (request.isForMainFrame) failed = true
+                        }
+                    }
+                    val data = JSONObject.quote(session.toString()).replace("<", "\\u003c")
+                    loadDataWithBaseURL("$origin/", """<script>
+                        localStorage.setItem('$storageKey', $data);
+                        location.replace('/pages/${mode.page}.html');
+                    </script>""", "text/html", "UTF-8", null)
+                }
+            }, onRelease = { view ->
+                view.stopLoading()
+                view.destroy()
+                WebStorage.getInstance().deleteOrigin(origin)
+            })
+        }
+    }
+}
