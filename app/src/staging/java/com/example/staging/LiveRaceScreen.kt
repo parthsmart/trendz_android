@@ -4,6 +4,10 @@ import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.draw.rotate
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -37,12 +41,27 @@ private fun RacePanel(content: @Composable ColumnScope.() -> Unit) {
 @Composable
 internal fun LiveBanner(enabled: Boolean, play: () -> Unit) {
     RacePanel {
-        Text("LIVE DUEL", color = gold, style = MaterialTheme.typography.labelLarge)
-        Text("Race a rival", style = MaterialTheme.typography.headlineLarge)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("LIVE DUEL   /   1v1", color = gold, letterSpacing = 2.sp,
+                    style = MaterialTheme.typography.labelLarge)
+                Text("Race a rival", style = MaterialTheme.typography.headlineLarge,
+                    fontWeight = FontWeight.Black)
+                Text("Same questions. Real time.", color = Color(0xFFDAE3FF),
+                    style = MaterialTheme.typography.bodyMedium)
+            }
+            Box(Modifier.size(78.dp).background(Color.White.copy(alpha = .1f), CircleShape),
+                contentAlignment = Alignment.Center) {
+                Box(Modifier.size(60.dp).rotate(-10f).background(gold, RoundedCornerShape(20.dp)),
+                    contentAlignment = Alignment.Center) {
+                    Text("VS", fontSize = 26.sp, fontWeight = FontWeight.Black, color = Color(0xFF121D49))
+                }
+            }
+        }
         AnimatedSorobanRail(Modifier.fillMaxWidth().height(32.dp))
-        Button(play, Modifier.fillMaxWidth(), enabled = enabled,
+        Button(play, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = enabled,
             colors = ButtonDefaults.buttonColors(containerColor = gold, contentColor = Color(0xFF121D49))) {
-            Text("Play now")
+            Text("Play now", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         }
     }
 }

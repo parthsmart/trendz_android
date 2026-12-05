@@ -47,6 +47,7 @@ internal fun LiveLobby(model: StagingModel) {
                     }
                 }
             }
-        } else if (model.presenceReady) Text("No friends or classmates online right now.")
+        } else if (model.presenceReady) Text("Nobody online? Send a Play later challenge.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

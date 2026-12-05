@@ -5,6 +5,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import org.json.JSONArray
@@ -16,45 +19,59 @@ internal fun tierFraction(points: Int, floor: Int, next: Int): Float =
     if (next <= floor) 1f else ((points - floor).toFloat() / (next - floor)).coerceIn(0f, 1f)
 
 @Composable
+private fun ModeTile(modifier: Modifier, label: String, title: String, detail: String,
+    background: Color, ink: Color, enabled: Boolean, open: () -> Unit) {
+    Card(onClick = open, modifier = modifier.fillMaxHeight(), enabled = enabled,
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = background, contentColor = ink)) {
+        Column(Modifier.padding(14.dp)) {
+            Row {
+                Text(label, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+                Text("↗", fontWeight = FontWeight.Bold)
+            }
+            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(detail, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@Composable
 internal fun StudentGameHome(model: StagingModel) {
     val home = model.dashboard
     val rating = model.lobby?.optJSONObject("rating")
     val turns = model.inbox.count { it.duelSection() == DuelSection.YOUR_TURN }
     var expanded by rememberSaveable { mutableStateOf(false) }
     if (home == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+    LiveLobby(model)
+    Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        ModeTile(Modifier.weight(1f), "DUELS", "Play later",
+            if (turns == 0) "Your inbox" else "$turns to play", Color(0xFFDFE6FF), Color(0xFF182E78),
+            !model.busy) { model.showInbox = true }
+        if (home?.rush != null) {
+            ModeTile(Modifier.weight(1f), "SOLO", "Rush", "Classic & Survival",
+                Color(0xFFFFE5B0), Color(0xFF663400), !model.busy, model::openRush)
+        }
+    }
+    if (home?.xp != null || rating != null || home?.league != null) {
+        Text("Season progress", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+    }
     home?.xp?.let { xp ->
         val tier = xp.optJSONObject("tier")
         val points = xp.optInt("season_xp", xp.optInt("total_xp"))
         val next = tier?.optInt("next_floor") ?: 0
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(tier?.optString("name") ?: "Season", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
-            Text("$points XP", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-        }
-        LinearProgressIndicator(progress = { tierFraction(points, tier?.optInt("floor") ?: 0, next) },
-            modifier = Modifier.fillMaxWidth().height(8.dp))
-        Row {
-            Text("+${xp.optInt("today_xp")} XP today", Modifier.weight(1f))
-            if (next > points) Text("${next - points} XP to ${tier?.optString("next_name")}")
-        }
-    }
-    } }
-    LiveLobby(model)
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        ElevatedCard(onClick = { model.showInbox = true }, modifier = Modifier.weight(1f)) {
-            Column(Modifier.padding(14.dp)) {
-                Text("Play later", style = MaterialTheme.typography.titleMedium)
-                Text(if (turns == 0) "Your duels →" else "$turns to play →")
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Box(contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(progress = { tierFraction(points, tier?.optInt("floor") ?: 0, next) },
+                    modifier = Modifier.size(64.dp), strokeWidth = 6.dp,
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant)
+                Text("XP", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black)
             }
-        }
-        if (home?.rush != null) {
-            ElevatedCard(colors = CardDefaults.elevatedCardColors(containerColor = androidx.compose.ui.graphics.Color(0xFFFFDB98), contentColor = androidx.compose.ui.graphics.Color(0xFF382400)), onClick = model::openRush, modifier = Modifier.weight(1f), enabled = !model.busy) {
-                Column(Modifier.padding(14.dp)) {
-                    Text("Rush", style = MaterialTheme.typography.titleMedium)
-                    Text("Classic & Survival →")
-                }
+            Column(Modifier.weight(1f)) {
+                Text("${tier?.optString("name") ?: "Season"} · $points XP", style = MaterialTheme.typography.titleMedium)
+                if (next > points) Text("${next - points} XP to ${tier?.optString("next_name")}",
+                    style = MaterialTheme.typography.bodySmall)
             }
+            Text("+${xp.optInt("today_xp")} today", style = MaterialTheme.typography.labelLarge)
         }
     }
     val league = home?.league
@@ -80,6 +97,7 @@ internal fun StudentGameHome(model: StagingModel) {
             if (items.isNotEmpty()) Text("$done / ${items.size}")
         }
         if (items.isEmpty()) Text("No tasks assigned today.")
+        else LinearProgressIndicator(progress = { done.toFloat() / items.size }, modifier = Modifier.fillMaxWidth())
         for (item in items.take(if (expanded) items.size else 3)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(item.getString("task_title"), Modifier.weight(1f))
