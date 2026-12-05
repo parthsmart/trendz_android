@@ -29,6 +29,7 @@ private fun Presets(label: String, values: List<Int>, current: Int, change: (Int
 internal fun TrainingScreen(model: StagingModel, options: TrainingOptions) {
     val run = model.trainingRun
     val flash = options.mode == PracticeMode.Flash
+    val memory = options.mode == PracticeMode.Memory
     val elements = options.mode == PracticeMode.Elements
     var confirm by remember(run) { mutableStateOf(false) }
     fun leave() {
@@ -64,7 +65,16 @@ internal fun TrainingScreen(model: StagingModel, options: TrainingOptions) {
             }
         }
     }
-    if (elements) {
+    if (memory) {
+        Text(when (choice.substringBefore(':')) {
+            "calendar" -> "Choose the weekday for each date. Your selection advances to the next date."
+            "square_roots" -> "Enter the root to five decimal places. The decimal point is fixed."
+            "additions" -> "Add the ten numbers and enter their total."
+            "division" -> "Enter the exact quotient."
+            else -> "Enter the full product."
+        })
+        Text("3-second countdown · Skip and revisit questions before submitting.")
+    } else if (elements) {
         elementCatalogue[choice]?.let { drill ->
             Text(drill.group, style = MaterialTheme.typography.labelLarge)
             Text("${drill.count} questions · ${drill.seconds}s", style = MaterialTheme.typography.titleLarge)
@@ -80,7 +90,7 @@ internal fun TrainingScreen(model: StagingModel, options: TrainingOptions) {
         Presets("Seconds", listOf(30, 60, 120, 300), seconds) { seconds = it }
         Text("Tap Next to lock in each answer before time runs out.")
     }
-    Button({ model.startTraining(TrainingConfig(flash, choice, seconds, digits, count, speed, elements)) },
+    Button({ model.startTraining(TrainingConfig(flash, choice, seconds, digits, count, speed, elements, memory)) },
         Modifier.fillMaxWidth().heightIn(min = 54.dp), enabled = !model.busy && choice in options.choices) {
         Text("Start round")
     }
@@ -91,7 +101,7 @@ internal fun TrainingScreen(model: StagingModel, options: TrainingOptions) {
 private fun TrainingPlayer(model: StagingModel, run: TrainingRun) {
     val flash = run.config.flash
     var now by remember(run) { mutableLongStateOf(elapsedRealtime()) }
-    val complete = !flash && (now >= run.end || (!run.config.elements && run.answers.size == run.items.length()))
+    val complete = !flash && (now >= run.end || (!run.config.worksheet && run.answers.size == run.items.length()))
     LaunchedEffect(run, run.frozen, complete) {
         if (run.frozen) return@LaunchedEffect
         if (complete) {
@@ -111,8 +121,13 @@ private fun TrainingPlayer(model: StagingModel, run: TrainingRun) {
             } else "${result.optInt("correct")} of ${result.optInt("attempted")} correct",
                 style = MaterialTheme.typography.headlineLarge)
             if (flash) Text("Your answer  ${run.input}    ·    Total  ${result.optString("expected")}")
-            if (run.config.elements) Text("${run.answers.count { it.isBlank() }} unanswered")
-            Text("Round saved")
+            if (run.config.worksheet) Text("${run.answers.count { it.isBlank() }} unanswered")
+            if (!result.isNull("official_points")) Text("Official points · ${result.opt("official_points")}")
+            Text(when {
+                result.optBoolean("under_review") -> "Submitted for review"
+                result.opt("saved") == false -> result.optString("message", "Score not saved")
+                else -> "Round saved"
+            })
             Button(model::backTraining) { Text("Play again") }
         }
         run.frozen -> if (model.busy) Text("Saving…") else Button(model::finishTraining) { Text("Retry save") }
@@ -121,7 +136,7 @@ private fun TrainingPlayer(model: StagingModel, run: TrainingRun) {
             Button(model::backTraining) { Text("Try again") }
         }
         now < run.start -> Text("Get ready · ${(run.start - now + 999) / 1000}", style = MaterialTheme.typography.headlineLarge)
-        run.config.elements -> ElementPlayer(run, now, model)
+        run.config.worksheet -> ElementPlayer(run, now, model)
         flash && now < run.end -> {
             val index = ((now - run.start) / run.speed).toInt()
             LinearProgressIndicator(progress = { (index + 1f) / run.items.length() }, modifier = Modifier.fillMaxWidth())

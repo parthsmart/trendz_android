@@ -10,6 +10,39 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class GameHomeTest {
+    @Test fun memoryAccessHonoursBothRuleFormats() {
+        val map = JSONObject("""{"modules":{"calendar":{"variants":[25]},"division":{"allowed":false}}}""")
+        val list = JSONObject("""{"modules":["calendar"],"calendar_variants":[25]}""")
+        assertEquals(setOf("calendar:25"), memoryChoices(map).keys)
+        assertEquals(memoryChoices(list), memoryChoices(map))
+        val full = memoryChoices(JSONObject("""{"all":true}"""))
+        assertEquals(5, full.keys.map { it.substringBefore(':') }.distinct().size)
+        full.keys.forEach { assertEquals(it.substringBefore(':'), memoryStart(it).getString("module")) }
+        assertEquals(5, memoryStart("division:10:5").getJSONObject("settings").getInt("divisor_digits"))
+    }
+
+    @Test fun calendarKeepsMondayZeroAndBlanksSeparate() {
+        val run = TrainingRun(TrainingConfig(false, "calendar:25", memory = true),
+            JSONObject("""{"questions":[[2026,12,7],[2026,12,8]],"time_limit_seconds":60}"""), 0)
+        assertEquals("7 Dec 2026", run.prompt())
+        run.write("0", 3000)
+        assertEquals(0, run.worksheetPayload().get(0))
+        assertEquals(true, run.worksheetPayload().isNull(1))
+        assertEquals(true, run.freeze(63000))
+        assertEquals(true, run.timedOut)
+    }
+
+    @Test fun memoryPreservesRootSlotsAndLargeProducts() {
+        val root = TrainingRun(TrainingConfig(false, "square_roots:5", memory = true),
+            JSONObject("""{"questions":[12345],"time_limit_seconds":60}"""), 0)
+        root.write("11110", 3200)
+        assertEquals("11110___", root.worksheetPayload().getString(0))
+        val product = TrainingRun(TrainingConfig(false, "multiplications:10", memory = true),
+            JSONObject("""{"questions":[["9999999999","9999999999"]],"time_limit_seconds":720}"""), 0)
+        product.write("99999999980000000001", 3300)
+        assertEquals("99999999980000000001", product.worksheetPayload().getString(0))
+    }
+
     @Test fun worksheetPreservesBlankSlotsAndLocksAtDeadline() {
         val config = TrainingConfig(false, "ratio", elements = true)
         assertEquals("ratio", config.payload().getString("drill"))

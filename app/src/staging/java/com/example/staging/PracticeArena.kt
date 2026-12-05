@@ -27,6 +27,7 @@ internal fun practiceModes(access: JSONObject): List<PracticeMode> {
         val rule = settings.optJSONObject(mode.key) ?: return@filter false
         if (rule.opt("allowed") == false) return@filter false
         if (mode == PracticeMode.Flash) return@filter rule.opt("allowed") == true && trainingChoices(mode, rule, org.json.JSONArray()).isNotEmpty()
+        if (mode == PracticeMode.Memory) return@filter memoryChoices(rule).isNotEmpty()
         if (mode == PracticeMode.Main && (access.opt("main_round_eligible") != true || rule.opt("eligible") == false)) return@filter false
         val field = when (mode) {
             PracticeMode.Elements -> "drills"
@@ -57,7 +58,7 @@ internal fun PracticeArena(model: StagingModel) {
     val modes = model.arena.orEmpty()
     if (modes.isEmpty()) Text("No practice is unlocked yet. Ask your teacher to check your access.")
     modes.forEach { mode ->
-        val native = mode == PracticeMode.Basics || mode == PracticeMode.Flash || mode == PracticeMode.Elements
+        val native = mode != PracticeMode.Main
         ElevatedCard({ if (native) model.configureTraining(mode) else model.practice(mode) }, Modifier.fillMaxWidth(), enabled = !model.busy) {
             Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {

@@ -22,8 +22,32 @@ internal fun ElementPlayer(run: TrainingRun, now: Long, model: StagingModel) {
     Text("${(run.end - now + 999) / 1000}s left   ·   $answered of $total answered")
     LinearProgressIndicator(progress = { answered.toFloat() / total }, modifier = Modifier.fillMaxWidth())
     Text("${run.data.optString("title")} · Q${i + 1}", style = MaterialTheme.typography.titleMedium)
-    Text(run.items.getString(i), style = MaterialTheme.typography.headlineMedium)
-    Text(value.ifBlank { "Your answer" }, style = MaterialTheme.typography.titleLarge)
+    val calendar = run.config.module == "calendar"
+    if (run.config.module == "additions") {
+        Text(run.prompt(), fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+            style = MaterialTheme.typography.titleMedium)
+    } else Text(run.prompt(), style = MaterialTheme.typography.headlineMedium)
+    if (calendar) {
+        weekdays.chunked(2).forEachIndexed { row, days ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                days.forEachIndexed { column, day ->
+                    val index = row * 2 + column
+                    FilterChip(value == index.toString(), {
+                        val time = elapsedRealtime()
+                        run.write(index.toString(), time)
+                        run.move(1, time)
+                    }, { Text(day) }, Modifier.weight(1f))
+                }
+            }
+        }
+    } else {
+        val answer = if (run.config.module == "square_roots") {
+            val split = run.rootSlots - 5
+            val slots = value.padEnd(run.rootSlots, '_')
+            slots.take(split) + "." + slots.drop(split)
+        } else value.ifBlank { "Your answer" }
+        Text(answer, style = MaterialTheme.typography.titleLarge)
+    }
     val separator = when (run.config.key) {
         "ratio" -> "/"
         "prime_factors" -> "x"
@@ -34,7 +58,7 @@ internal fun ElementPlayer(run: TrainingRun, now: Long, model: StagingModel) {
     fun advance() {
         if (i < total - 1) run.move(1, elapsedRealtime()) else confirm = true
     }
-    NumericKeypad(value.isNotEmpty(), i == total - 1, 44.dp,
+    if (!calendar) NumericKeypad(value.isNotEmpty(), i == total - 1, 44.dp,
         { run.write(value + it, elapsedRealtime()) }, { run.write(value.dropLast(1), elapsedRealtime()) }, { advance() })
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         TextButton({ run.move(-1, elapsedRealtime()) }, enabled = i > 0) { Text("Previous") }

@@ -95,14 +95,15 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
     fun beginTraining(config: TrainingConfig): JSONObject {
         val body = config.payload()
         return JSONObject(if (config.flash) authorized("$project/rest/v1/rpc/flash_start", body)
-            else authorized("$api/api/drill", body))
+            else authorized(if (config.memory) "$api/api/memoriad" else "$api/api/drill", body))
     }
 
     fun saveTraining(run: TrainingRun): JSONObject {
         val id = run.data.getString("session_id")
         return if (run.config.flash) JSONObject(authorized("$project/rest/v1/rpc/flash_submit",
             JSONObject().put("p_session", id).put("p_answer", run.input.toLong())))
-        else if (run.config.elements) JSONObject(authorized("$api/api/drill", JSONObject()
+        else if (run.config.worksheet) JSONObject(authorized(if (run.config.memory) "$api/api/memoriad" else "$api/api/drill", JSONObject()
+            .apply { if (run.config.memory) put("finished_by", if (run.timedOut) "time_up" else "finish") }
             .put("action", "submit").put("session_id", id).put("answers", run.worksheetPayload())
             .put("duration_seconds", run.used)))
         else submit(id, run.answers, run.used)
