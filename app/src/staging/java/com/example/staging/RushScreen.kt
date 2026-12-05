@@ -14,6 +14,12 @@ import org.json.JSONObject
 
 internal class RushSprint(val session: JSONObject, created: Long) {
     val duration = session.getInt("seconds")
+    val survival = session.optString("variant") == "survival"
+    var wrong by mutableIntStateOf(0)
+        private set
+    val struckOut get() = survival && wrong >= 3
+    var usedSeconds = duration.toDouble()
+        private set
     val start = created + session.getInt("prep_seconds") * 1000L
     val end = start + duration * 1000L
     val answers = JSONArray()
@@ -28,7 +34,7 @@ internal class RushSprint(val session: JSONObject, created: Long) {
     var ended by mutableStateOf(false)
 
     fun enter(value: String, now: Long) {
-        if (ended || now !in start until end || index >= questions.length() || value.length > 12) return
+        if (ended || struckOut || now !in start until end || index >= questions.length() || value.length > 12) return
         input = value
         if (value.toIntOrNull() == questions.getJSONObject(index).getInt("answer")) {
             score++
@@ -37,11 +43,15 @@ internal class RushSprint(val session: JSONObject, created: Long) {
     }
 
     fun advance(skip: Boolean, now: Long) {
-        if (ended || now !in start until end || index >= questions.length()) return
+        if (ended || struckOut || now !in start until end || index >= questions.length()) return
         val entry = JSONObject().put("i", index)
         if (skip) entry.put("skip", true)
         else if (input.toIntOrNull() != null) entry.put("a", input)
         else return
+        if (!skip && input.toInt() != questions.getJSONObject(index).getInt("answer")) {
+            wrong++
+            if (struckOut) usedSeconds = ((now - start) / 1000.0).coerceIn(0.1, duration.toDouble())
+        }
         answers.put(entry)
         index++
         input = ""
@@ -61,14 +71,16 @@ internal fun RushScreen(model: StagingModel, run: RushSprint) {
     LaunchedEffect(run) {
         while (!run.ended) {
             now = SystemClock.elapsedRealtime()
-            if (now >= run.end || run.index == run.questions.length()) {
+            if (run.struckOut || now >= run.end || run.index == run.questions.length()) {
                 model.finishRush()
                 break
             }
             delay(100)
         }
     }
-    Text("Rush · Add & subtract", style = MaterialTheme.typography.headlineSmall)
+    Text(if (run.survival) "Rush · Survival" else "Rush · Classic", style = MaterialTheme.typography.headlineSmall)
+    Text("${mixLabels[run.session.optString("mix", "add_sub")]} · ${run.duration / 60} min")
+    if (run.survival) Text(if (run.struckOut) "Three strikes · Round over" else "${3 - run.wrong} lives left · Skips are free")
     when {
         result != null -> {
             Text("${result.getInt("score")} correct", style = MaterialTheme.typography.headlineLarge)
@@ -84,7 +96,7 @@ internal fun RushScreen(model: StagingModel, run: RushSprint) {
             Text("Get ready · ${(run.start - now + 999) / 1000}", style = MaterialTheme.typography.headlineLarge)
             Text("Correct answers advance automatically. You can skip a question.")
         }
-        now < run.end && run.index < run.questions.length() -> {
+        !run.struckOut && now < run.end && run.index < run.questions.length() -> {
             Text("${(run.end - now + 999) / 1000}s left  ·  ${run.score} correct")
             LinearProgressIndicator(progress = { (run.end - now) / (run.duration * 1000f) }, modifier = Modifier.fillMaxWidth())
             Text(run.questions.getJSONObject(run.index).getString("text"), style = MaterialTheme.typography.displayMedium)

@@ -10,7 +10,7 @@ import androidx.compose.ui.unit.dp
 import org.json.JSONArray
 import org.json.JSONObject
 
-internal data class StudentHome(val xp: JSONObject?, val league: JSONObject?, val tasks: JSONArray?, val rush: JSONArray?)
+internal data class StudentHome(val xp: JSONObject?, val league: JSONObject?, val tasks: JSONArray?, val rush: JSONArray?, val level: String? = null)
 
 internal fun tierFraction(points: Int, floor: Int, next: Int): Float =
     if (next <= floor) 1f else ((points - floor).toFloat() / (next - floor)).coerceIn(0f, 1f)
@@ -26,6 +26,8 @@ internal fun StudentGameHome(model: StagingModel) {
         val tier = xp.optJSONObject("tier")
         val points = xp.optInt("season_xp", xp.optInt("total_xp"))
         val next = tier?.optInt("next_floor") ?: 0
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(tier?.optString("name") ?: "Season", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
             Text("$points XP", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
@@ -37,6 +39,7 @@ internal fun StudentGameHome(model: StagingModel) {
             if (next > points) Text("${next - points} XP to ${tier?.optString("next_name")}")
         }
     }
+    } }
     LiveLobby(model)
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         ElevatedCard(onClick = { model.showInbox = true }, modifier = Modifier.weight(1f)) {
@@ -46,13 +49,10 @@ internal fun StudentGameHome(model: StagingModel) {
             }
         }
         if (home?.rush != null) {
-            val best = (0 until home.rush.length()).map { home.rush.getJSONObject(it) }.firstOrNull {
-                it.optString("variant") == "classic" && it.optString("mix") == "add_sub" && it.optInt("seconds") == 60
-            }
-            ElevatedCard(onClick = model::openRush, modifier = Modifier.weight(1f), enabled = !model.busy) {
+            ElevatedCard(colors = CardDefaults.elevatedCardColors(containerColor = androidx.compose.ui.graphics.Color(0xFFFFDB98), contentColor = androidx.compose.ui.graphics.Color(0xFF382400)), onClick = model::openRush, modifier = Modifier.weight(1f), enabled = !model.busy) {
                 Column(Modifier.padding(14.dp)) {
                     Text("Rush", style = MaterialTheme.typography.titleMedium)
-                    Text(if (best == null) "60s sprint →" else "60s · Best ${best.optInt("best")}")
+                    Text("Classic & Survival →")
                 }
             }
         }

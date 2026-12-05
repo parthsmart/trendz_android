@@ -83,6 +83,7 @@ internal fun StagingDuels(model: StagingModel = viewModel()) {
                     Button({ model.login(id, password); password = "" }, enabled = !model.busy && id.isNotBlank() && password.isNotEmpty()) { Text("Sign in") }
                 }
                 model.rush != null -> RushScreen(model, requireNotNull(model.rush))
+                model.showRushSetup -> RushSetup(model)
                 model.live != null -> LiveRaceScreen(requireNotNull(model.live), model::exitRace)
                 model.round != null -> TimedRound(model, requireNotNull(model.round))
                 model.result.isNotBlank() -> {

@@ -154,9 +154,18 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
     internal var rush by mutableStateOf<RushSprint?>(null)
         private set
 
-    fun openRush() = task {
+    var showRushSetup by mutableStateOf(false)
+        private set
+
+    fun openRush() { showRushSetup = true }
+
+    internal suspend fun rushBoard(config: RushConfig, period: String) = requests.withLock {
+        withContext(Dispatchers.IO) { service.rushBoard(config, period) }
+    }
+
+    internal fun startRush(config: RushConfig) = task {
         if (rush != null) return@task
-        val start = withContext(Dispatchers.IO) { service.startRush() }
+        val start = withContext(Dispatchers.IO) { service.startRush(config) }
         rush = RushSprint(start, SystemClock.elapsedRealtime())
     }
 
@@ -170,6 +179,7 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
     fun leaveRush() {
         if (busy) return
         rush = null
+        showRushSetup = false
         error = ""
     }
 
@@ -296,7 +306,7 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
     }
 
     internal val watchDuels: Boolean
-        get() = signedIn && rush == null && live == null && round == null && selected == null && challengeOptions == null &&
+        get() = signedIn && !showRushSetup && rush == null && live == null && round == null && selected == null && challengeOptions == null &&
             (result.isBlank() || resultRow?.duelSection() == DuelSection.WAITING)
 
     internal suspend fun refreshVisibleDuels() {

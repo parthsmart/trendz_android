@@ -10,6 +10,31 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class GameHomeTest {
+    @Test fun survivalStopsOnThirdMistakeAndFreezesElapsedTime() {
+        for (mode in listOf("classic", "survival")) {
+            val run = RushSprint(JSONObject("""{"variant":"$mode","seconds":180,"prep_seconds":3,"questions":[{"answer":1},{"answer":1},{"answer":1},{"answer":1},{"answer":1}]}"""), 0)
+            run.advance(true, 3100)
+            repeat(3) {
+                run.enter("0", 4000L + it * 1000)
+                run.advance(false, 4100L + it * 1000)
+            }
+            run.enter("1", 8000)
+            assertEquals(3, run.wrong)
+            assertEquals(mode == "survival", run.struckOut)
+            assertEquals(if (mode == "survival") 4 else 5, run.answers.length())
+            assertEquals(if (mode == "survival") 3.1 else 180.0, run.usedSeconds, 0.001)
+        }
+    }
+
+    @Test fun recordsAreSpecificToAllThreeSettings() {
+        val rows = org.json.JSONArray("""[{"variant":"survival","seconds":120,"mix":"mixed","best":12}]""")
+        val config = RushConfig(120, "survival", "mixed")
+        assertEquals(12, config.best(rows))
+        assertEquals(null, config.copy(seconds = 60).best(rows))
+        assertEquals(null, config.copy(variant = "classic").best(rows))
+        assertEquals(null, config.copy(mix = "add_sub").best(rows))
+    }
+
     @Test fun repeatedDigitsAdvanceOnlyAfterTheWholeAnswer() {
         val run = RushSprint(JSONObject("""{"seconds":60,"prep_seconds":3,"questions":[{"answer":22}]}"""), 0)
         run.enter("2", 56000)

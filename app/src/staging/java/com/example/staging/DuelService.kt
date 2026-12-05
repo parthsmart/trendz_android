@@ -85,12 +85,16 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
 
     fun lobby() = JSONObject(authorized("$project/rest/v1/rpc/my_live_duels", JSONObject()))
 
-    fun startRush() = JSONObject(authorized("$api/api/drill", JSONObject()
-        .put("action", "rush_start").put("seconds", 60).put("mix", "add_sub").put("variant", "classic")))
+    fun rushBoard(config: RushConfig, period: String) = JSONArray(authorized("$project/rest/v1/rpc/rush_leaderboard",
+        JSONObject().put("p_seconds", config.seconds).put("p_variant", config.variant)
+            .put("p_mix", config.mix).put("p_period", period)))
+
+    fun startRush(config: RushConfig) = JSONObject(authorized("$api/api/drill", JSONObject()
+        .put("action", "rush_start").put("seconds", config.seconds).put("mix", config.mix).put("variant", config.variant)))
 
     fun submitRush(run: RushSprint) = JSONObject(authorized("$api/api/drill", JSONObject()
         .put("action", "rush_submit").put("session_id", run.session.getString("session_id"))
-        .put("answers", run.answers).put("used_seconds", run.duration)))
+        .put("answers", run.answers).put("used_seconds", run.usedSeconds)))
 
     fun studentHome(): StudentHome {
         val student = JSONObject().put("p_student", studentId)
@@ -103,7 +107,8 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
             read("my_xp_summary", student)?.let { JSONObject(it) },
             read("arena_summary")?.let { JSONObject(it).optJSONObject("league") },
             read("todo_for", student)?.let { JSONArray(it) },
-            read("my_rush_bests")?.let { JSONArray(it) }
+            read("my_rush_bests")?.let { JSONArray(it) },
+            read("social_home")?.let { JSONObject(it).optString("level") }
         )
     }
 
