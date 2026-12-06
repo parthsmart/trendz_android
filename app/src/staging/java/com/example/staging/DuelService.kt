@@ -177,6 +177,18 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
         return homeworkRows(rows, progress, studentId, level)
     }
 
+    fun playerData(tab: PlayerTab, board: String, period: String): JSONObject {
+        val rpc = "$project/rest/v1/rpc/"
+        return when (tab) {
+            PlayerTab.Ranks -> JSONObject().put("rows", JSONArray(authorized(rpc + "leaderboard",
+                JSONObject().put("p_board", board).put("p_period", period).put("p_limit", 10)
+                    .put("p_level", JSONObject.NULL).put("p_scope", "level"))))
+            PlayerTab.League -> JSONObject(authorized(rpc + "league_board", JSONObject()))
+            else -> JSONObject(authorized(rpc + "my_profile", JSONObject().put("p_student", studentId)))
+                .also { require(it.getJSONObject("profile").getString("id") == studentId) }
+        }
+    }
+
     fun studentHome(): StudentHome {
         val student = JSONObject().put("p_student", studentId)
         fun read(name: String, args: JSONObject = JSONObject()): String? = try {

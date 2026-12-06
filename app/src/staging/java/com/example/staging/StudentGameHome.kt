@@ -79,13 +79,18 @@ internal fun StudentGameHome(model: StagingModel) {
         Text("Practice Arena", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
         Text("Train →")
     }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        TextButton({ model.playerPage(PlayerTab.Ranks) }) { Text("Leaderboard") }
+        TextButton({ model.playerPage(PlayerTab.Badges) }) { Text("Badges") }
+        TextButton({ model.playerPage(PlayerTab.Profile) }) { Text("Profile") }
+    }
     val league = home?.league
     if (league != null || rating != null) {
-        OutlinedCard(Modifier.fillMaxWidth()) {
+        OutlinedCard(onClick = { model.playerPage(PlayerTab.League) }, modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (league != null) Column(Modifier.weight(1f)) {
                     Text("${league.optString("name")} League", style = MaterialTheme.typography.titleMedium)
-                    Text(if (league.isNull("rank")) "Unranked" else "#${league.optInt("rank")} of ${league.optInt("size")}")
+                    Text(rankText(league.optInt("rank"), league.optInt("size"), home?.level))
                 }
                 if (rating != null) Column(Modifier.weight(1f)) {
                     Text("${rating.optInt("rating")} rating", style = MaterialTheme.typography.titleMedium)

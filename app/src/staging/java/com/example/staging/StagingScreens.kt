@@ -64,7 +64,7 @@ internal fun StagingDuels(model: StagingModel = viewModel()) {
     }
     Surface(Modifier.fillMaxSize()) {
         val scroll = rememberScrollState()
-        LaunchedEffect(model.error, model.trainingRun, model.arena, model.showRushSetup, model.mainRun) {
+        LaunchedEffect(model.error, model.playerTab, model.trainingRun, model.arena, model.showRushSetup, model.mainRun) {
             scroll.scrollTo(0)
         }
         Column(Modifier.safeDrawingPadding().imePadding().verticalScroll(scroll)
@@ -90,6 +90,7 @@ internal fun StagingDuels(model: StagingModel = viewModel()) {
                         visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
                     Button({ model.login(id, password); password = "" }, enabled = !model.busy && id.isNotBlank() && password.isNotEmpty()) { Text("Sign in") }
                 }
+                model.playerTab != null -> PlayerScreen(model, requireNotNull(model.playerTab))
                 model.arena != null -> PracticeArena(model)
                 model.rush != null -> RushScreen(model, requireNotNull(model.rush))
                 model.showRushSetup -> RushSetup(model)

@@ -10,6 +10,16 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class GameHomeTest {
+    @Test fun rankLabelsRespectLevelAndGroupSize() {
+        assertEquals("Unranked", rankText(0, 40, "Senior"))
+        assertEquals("Top 3", rankText(3, 40, "KA 1"))
+        assertEquals("Top 10%", rankText(4, 40, "ka-2"))
+        assertEquals("Top 25%", rankText(10, 40, "KA3"))
+        assertEquals("Top half", rankText(20, 40, null))
+        assertEquals("Growing", rankText(21, 40, "KA1"))
+        assertEquals("#21 of 40", rankText(21, 40, "Senior"))
+        assertEquals("#4", rankText(4, 0, "Junior 1"))
+    }
     @Test fun dailyAndHomeworkUseDifferentServerBindings() {
         val mission = Assignment(JSONObject("""{"task_id":"t","task_title":"Flash","task_section":"flash"}"""), false)
         val settings = mission.config(JSONObject("""{"flash_count":20,"flash_digits":2}""")).payload().getJSONObject("p_settings")

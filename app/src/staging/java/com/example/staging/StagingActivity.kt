@@ -152,6 +152,18 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
         private set
     internal var dashboard by mutableStateOf<StudentHome?>(null)
         private set
+    internal var playerTab by mutableStateOf<PlayerTab?>(null)
+        private set
+
+    internal fun playerPage(tab: PlayerTab?) {
+        error = ""
+        playerTab = tab
+    }
+
+    internal suspend fun playerData(tab: PlayerTab, board: String, period: String) = requests.withLock {
+        withContext(Dispatchers.IO) { service.playerData(tab, board, period) }
+    }
+
     var showInbox by mutableStateOf(false)
     internal var rush by mutableStateOf<RushSprint?>(null)
         private set
@@ -459,7 +471,7 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
     }
 
     internal val watchDuels: Boolean
-        get() = signedIn && practice == null && arena == null && !showRushSetup && rush == null && live == null && round == null && selected == null && challengeOptions == null &&
+        get() = signedIn && playerTab == null && practice == null && arena == null && !showRushSetup && rush == null && live == null && round == null && selected == null && challengeOptions == null &&
             (result.isBlank() || resultRow?.duelSection() == DuelSection.WAITING)
 
     internal suspend fun refreshVisibleDuels() {
@@ -511,6 +523,7 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
 
     fun home() = task { challengeOptions = null; sentMessage = ""; selected = null; resultRow = null; result = ""; loadInbox() }
     fun signOut() = task {
+        playerTab = null
         dashboard = null
         arena = null
         if (arena?.isEmpty() == true) arena = null
