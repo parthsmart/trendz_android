@@ -82,6 +82,15 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
     fun practiceAccess() = JSONObject(authorized("$project/rest/v1/rpc/get_student_effective_access",
         JSONObject().put("p_student_id", studentId)))
 
+    fun mainRound(body: JSONObject) = JSONObject(authorized("$api/api/jmcwc", body))
+
+    fun mainMenu(): MainMenu {
+        val access = practiceAccess()
+        require(PracticeMode.Main in practiceModes(access)) { "Ask your teacher to enable Main Round." }
+        return MainMenu(mainRound(JSONObject().put("action", "status")),
+            access.getJSONObject("settings").getJSONObject("main_round"))
+    }
+
     fun trainingOptions(mode: PracticeMode): TrainingOptions {
         val access = practiceAccess()
         require(mode in practiceModes(access)) { "Access changed. Refresh the Arena." }

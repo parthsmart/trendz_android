@@ -48,6 +48,7 @@ internal fun practiceModes(access: JSONObject): List<PracticeMode> {
 
 @Composable
 internal fun PracticeArena(model: StagingModel) {
+    model.mainMenu?.let { MainRoundScreen(model, it); return }
     model.training?.let { options ->
         TrainingScreen(model, options)
         return
@@ -58,8 +59,7 @@ internal fun PracticeArena(model: StagingModel) {
     val modes = model.arena.orEmpty()
     if (modes.isEmpty()) Text("No practice is unlocked yet. Ask your teacher to check your access.")
     modes.forEach { mode ->
-        val native = mode != PracticeMode.Main
-        ElevatedCard({ if (native) model.configureTraining(mode) else model.practice(mode) }, Modifier.fillMaxWidth(), enabled = !model.busy) {
+        ElevatedCard({ if (mode == PracticeMode.Main) model.openMain() else model.configureTraining(mode) }, Modifier.fillMaxWidth(), enabled = !model.busy) {
             Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(mode.title, style = MaterialTheme.typography.titleLarge)

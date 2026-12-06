@@ -10,6 +10,34 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class GameHomeTest {
+    @Test fun mainRoundHonoursAllSectionsAndReusesRequestOnRetry() {
+        val data = JSONObject("""{"assigned":true,"paper_available":true,"paper":{"sections":[{"key":"addition"},{"key":"division"}]}}""")
+        val menu = MainMenu(data, JSONObject("""{"categories":["addition"]}"""))
+        assertEquals(false, menu.canStartFull)
+        assertEquals(listOf("addition"), menu.choices)
+        assertEquals(menu.create("addition").getString("request_id"), menu.create("addition").getString("request_id"))
+        val all = JSONObject("""{"all":true}""")
+        assertEquals(true, MainMenu(data, all).canStartFull)
+        assertEquals(false, MainMenu(data.put("unfinished_flat_count", 3), all).canStartFull)
+    }
+
+    @Test fun mainRoundRetryDoesNotLoseEditsDuringSave() {
+        val row = JSONObject("""{"id":"x","lease_id":"a","status":"running","questions":[{"id":"q"}]}""")
+        val run = MainRun(row)
+        run.edit("q", "1")
+        val first = run.request("save")
+        run.edit("q", "12")
+        assertEquals("1", run.request("save").getJSONObject("answers").getString("q"))
+        run.receive(JSONObject(row.toString()).put("save_seq", 0), first)
+        assertEquals("12", run.dirty["q"])
+        val pause = run.request("pause")
+        assertEquals(1, pause.getInt("save_seq"))
+        assertEquals("12", pause.getJSONObject("answers").getString("q"))
+        run.hidden = true
+        run.edit("q", "999")
+        assertEquals("12", run.answers["q"])
+    }
+
     @Test fun memoryAccessHonoursBothRuleFormats() {
         val map = JSONObject("""{"modules":{"calendar":{"variants":[25]},"division":{"allowed":false}}}""")
         val list = JSONObject("""{"modules":["calendar"],"calendar_variants":[25]}""")

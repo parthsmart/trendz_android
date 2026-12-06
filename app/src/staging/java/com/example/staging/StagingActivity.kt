@@ -169,6 +169,62 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
         practice = mode to withContext(Dispatchers.IO) { service.practiceSession(mode) }
     }
 
+    internal var mainMenu by mutableStateOf<MainMenu?>(null)
+        private set
+    internal var mainRun by mutableStateOf<MainRun?>(null)
+        private set
+
+    fun openMain() = task {
+        mainMenu = withContext(Dispatchers.IO) { service.mainMenu() }
+        mainRun = null
+    }
+
+    fun closeMain() {
+        if (busy || mainRun?.running == true) return
+        mainMenu = null
+        mainRun = null
+        error = ""
+    }
+
+    internal fun beginMain(key: String?, existing: String? = null) = task {
+        val menu = mainMenu ?: return@task
+        val id = existing ?: withContext(Dispatchers.IO) {
+            service.mainRound(menu.create(key)).getJSONObject("attempt").getString("id")
+        }
+        menu.pendingId = id
+        val row = withContext(Dispatchers.IO) {
+            service.mainRound(JSONObject().put("action", "resume").put("attempt_id", id)
+                .put("confirm_takeover", false)).getJSONObject("attempt")
+        }
+        mainRun = MainRun(row)
+        menu.pendingId = null
+        menu.requestId = java.util.UUID.randomUUID().toString()
+    }
+
+    internal fun updateMain(action: String) {
+        val run = mainRun ?: return
+        if (!run.running || run.sending) return
+        run.sending = true
+        if (action == "pause" || action == "submit") run.hidden = true
+        val body = run.request(action)
+        viewModelScope.launch {
+            try {
+                val response = requests.withLock { withContext(Dispatchers.IO) { service.mainRound(body) } }
+                if (mainRun !== run) return@launch
+                run.receive(response.getJSONObject("attempt"), body)
+                error = ""
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                run.hidden = true
+                run.failed = action
+                error = e.message ?: "Could not sync the round."
+            } finally {
+                run.sending = false
+                if (mainRun === run && run.running && run.hidden && run.failed == null) updateMain("pause")
+            }
+        }
+    }
+
     internal var training by mutableStateOf<TrainingOptions?>(null)
         private set
     internal var trainingRun by mutableStateOf<TrainingRun?>(null)
@@ -408,6 +464,8 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
     fun signOut() = task {
         dashboard = null
         arena = null
+        mainMenu = null
+        mainRun = null
         training = null
         trainingRun = null
         practice = null
