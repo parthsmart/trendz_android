@@ -13,7 +13,8 @@ import androidx.compose.ui.unit.dp
 import org.json.JSONArray
 import org.json.JSONObject
 
-internal data class StudentHome(val xp: JSONObject?, val league: JSONObject?, val tasks: JSONArray?, val rush: JSONArray?, val level: String? = null)
+internal data class StudentHome(val xp: JSONObject?, val league: JSONObject?, val tasks: JSONArray?, val rush: JSONArray?, val level: String? = null,
+    val streak: JSONObject? = null, val homework: List<Assignment>? = null)
 
 internal fun tierFraction(points: Int, floor: Int, next: Int): Float =
     if (next <= floor) 1f else ((points - floor).toFloat() / (next - floor)).coerceIn(0f, 1f)
@@ -93,6 +94,22 @@ internal fun StudentGameHome(model: StagingModel) {
             }
         }
     }
+    if (home != null) {
+        val streak = home.streak
+        if (streak == null) Text("Streak unavailable. Retrying automatically.")
+        else Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("${streak.optInt("current_streak")} day streak", style = MaterialTheme.typography.titleLarge)
+                Text("Best ${streak.optInt("best_streak")} days   ·   ${streak.optInt("shields")} shields")
+                Text(when {
+                    streak.optBoolean("active_today") -> "Today counts toward your streak"
+                    home.tasks == null -> "Today’s progress is unavailable"
+                    home.tasks.length() == 0 -> "Complete a practice round to count today"
+                    else -> "Complete all daily missions to count today"
+                })
+            }
+        }
+    }
     home?.tasks?.let { tasks ->
         val items = List(tasks.length()) { tasks.getJSONObject(it) }.sortedBy { it.optBoolean("done") }
         val done = items.count { it.optBoolean("done") }
@@ -105,7 +122,12 @@ internal fun StudentGameHome(model: StagingModel) {
         for (item in items.take(if (expanded) items.size else 3)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(item.getString("task_title"), Modifier.weight(1f))
-                Text(if (item.optBoolean("done")) "Done" else "${item.optInt("done_count")} / ${item.optInt("required_count")}")
+                val mission = Assignment(item, false)
+                if (mission.done) Text("Done")
+                else {
+                    Text("${mission.count} / ${mission.required}")
+                    if (mission.mode != null) TextButton({ model.startAssignment(mission) }, enabled = !model.busy) { Text("Start") }
+                }
             }
         }
         if (items.size > 3) TextButton({ expanded = !expanded }) {
@@ -113,5 +135,6 @@ internal fun StudentGameHome(model: StagingModel) {
         }
     }
     if (home != null && (home.xp == null || home.tasks == null)) Text("Some progress is unavailable. Retrying automatically.")
+    if (home != null) HomeworkPanel(model, home.homework)
     TextButton(model::signOut, enabled = !model.busy) { Text("Sign out") }
 }

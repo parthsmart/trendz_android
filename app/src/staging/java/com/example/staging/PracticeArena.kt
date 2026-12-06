@@ -88,7 +88,7 @@ internal fun permittedPracticePage(uri: Uri, mode: PracticeMode): Boolean {
 
 @Suppress("SetJavaScriptEnabled")
 @Composable
-internal fun PracticeRoom(mode: PracticeMode, session: JSONObject, exit: () -> Unit) {
+internal fun PracticeRoom(mode: PracticeMode, session: JSONObject, exit: () -> Unit, homework: String? = null) {
     var confirm by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     BackHandler { confirm = true }
@@ -127,10 +127,11 @@ internal fun PracticeRoom(mode: PracticeMode, session: JSONObject, exit: () -> U
                             if (request.isForMainFrame) failed = true
                         }
                     }
+                    val query = homework?.let { "?homework_id=" + java.util.UUID.fromString(it) }.orEmpty()
                     val data = JSONObject.quote(session.toString()).replace("<", "\\u003c")
                     loadDataWithBaseURL("$origin/", """<script>
                         localStorage.setItem('$storageKey', $data);
-                        location.replace('/pages/${mode.page}.html');
+                        location.replace('/pages/${mode.page}.html$query');
                     </script>""", "text/html", "UTF-8", null)
                 }
             }, onRelease = { view ->

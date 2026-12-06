@@ -27,7 +27,7 @@ import org.json.JSONObject
 @Composable
 internal fun StagingDuels(model: StagingModel = viewModel()) {
     model.practice?.let { (mode, session) ->
-        PracticeRoom(mode, session, model::closePractice)
+        PracticeRoom(mode, session, model::closePractice, model.mainHomework)
         return
     }
     val owner = LocalLifecycleOwner.current
@@ -63,7 +63,11 @@ internal fun StagingDuels(model: StagingModel = viewModel()) {
         }
     }
     Surface(Modifier.fillMaxSize()) {
-        Column(Modifier.safeDrawingPadding().imePadding().verticalScroll(rememberScrollState())
+        val scroll = rememberScrollState()
+        LaunchedEffect(model.error, model.trainingRun, model.arena, model.showRushSetup, model.mainRun) {
+            scroll.scrollTo(0)
+        }
+        Column(Modifier.safeDrawingPadding().imePadding().verticalScroll(scroll)
             .padding(horizontal = 20.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 MiniAbacusMark()

@@ -128,7 +128,11 @@ private fun TrainingPlayer(model: StagingModel, run: TrainingRun) {
                 result.opt("saved") == false -> result.optString("message", "Score not saved")
                 else -> "Round saved"
             })
-            Button(model::backTraining) { Text("Play again") }
+            if (run.config.assignment?.homework == true && result.opt("saved") != false) {
+                if (run.credited) Text("Homework credited")
+                else if (!model.busy) Button(model::retryCredit) { Text("Retry homework credit") }
+            }
+            Button(model::backTraining, enabled = !model.busy) { Text(if (run.config.assignment != null) "Back to Home" else "Play again") }
         }
         run.frozen -> if (model.busy) Text("Saving…") else Button(model::finishTraining) { Text("Retry save") }
         complete -> if (run.answers.none { it.isNotBlank() }) {

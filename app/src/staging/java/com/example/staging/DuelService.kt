@@ -157,6 +157,26 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
         .put("action", "rush_submit").put("session_id", run.session.getString("session_id"))
         .put("answers", run.answers).put("used_seconds", run.usedSeconds)))
 
+    fun assignmentConfig(item: Assignment): TrainingConfig {
+        require(!item.done && !item.pending && !item.paper)
+        if (item.homework || item.mode != PracticeMode.Flash) return item.config()
+        val id = java.util.UUID.fromString(item.id)
+        val extra = JSONArray(authorized("$project/rest/v1/daily_tasks?id=eq.$id&select=flash_digits,flash_count,flash_speed_ms,flash_mode", null))
+        return item.config(extra.getJSONObject(0))
+    }
+
+    fun creditHomework(payload: JSONObject) {
+        val result = JSONObject(authorized("$project/rest/v1/rpc/submit_homework_completion", payload))
+        require(result.optBoolean("success")) { "Could not confirm homework credit. Refresh your progress." }
+    }
+
+    private fun homework(level: String?): List<Assignment> {
+        val fields = "id,title,instructions,target_type,target_student_id,target_level,activity_type,category_id,settings,duration_seconds,required_count,assigned_date,due_date"
+        val rows = JSONArray(authorized("$project/rest/v1/homework_assignments?select=$fields&order=created_at.desc", null))
+        val progress = JSONArray(authorized("$project/rest/v1/homework_completions?select=student_id,assignment_id,status,progress_count&student_id=eq.$studentId", null))
+        return homeworkRows(rows, progress, studentId, level)
+    }
+
     fun studentHome(): StudentHome {
         val student = JSONObject().put("p_student", studentId)
         fun read(name: String, args: JSONObject = JSONObject()): String? = try {
@@ -164,12 +184,16 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
         } catch (_: IOException) {
             null
         }
+        val level = read("social_home")?.let { JSONObject(it).field("level") }
+        val streak = read("streak_for", student)?.let {
+            if (it.trimStart().startsWith("[")) JSONArray(it).optJSONObject(0) else JSONObject(it)
+        }
         return StudentHome(
             read("my_xp_summary", student)?.let { JSONObject(it) },
             read("arena_summary")?.let { JSONObject(it).optJSONObject("league") },
             read("todo_for", student)?.let { JSONArray(it) },
             read("my_rush_bests")?.let { JSONArray(it) },
-            read("social_home")?.let { JSONObject(it).optString("level") }
+            level, streak, try { homework(level) } catch (_: IOException) { null }
         )
     }
 

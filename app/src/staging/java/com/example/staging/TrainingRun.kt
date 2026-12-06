@@ -36,10 +36,16 @@ internal fun trainingChoices(mode: PracticeMode, rule: JSONObject, rows: JSONArr
 
 internal data class TrainingConfig(val flash: Boolean, val key: String, val seconds: Int = 60,
     val digits: Int = 1, val count: Int = 10, val speed: Int = 1000, val elements: Boolean = false,
-    val memory: Boolean = false) {
+    val memory: Boolean = false, val assignment: Assignment? = null) {
     val worksheet get() = elements || memory
     val module get() = if (memory) key.substringBefore(':') else ""
-    fun payload(): JSONObject = if (flash) JSONObject().put("p_settings", JSONObject()
+    fun payload(): JSONObject = basePayload().also { body ->
+        assignment?.let {
+            val target = if (flash) body.getJSONObject("p_settings") else body
+            target.put(if (it.homework) "homework_id" else "todo_task_id", it.id)
+        }
+    }
+    private fun basePayload(): JSONObject = if (flash) JSONObject().put("p_settings", JSONObject()
         .put("mode", key).put("digits", digits).put("count", count).put("speed_ms", speed))
     else if (memory) memoryStart(key)
     else if (elements) JSONObject().put("action", "start").put("drill", key)
@@ -82,6 +88,7 @@ internal class TrainingRun(val config: TrainingConfig, val data: JSONObject, cre
         private set
     var used by mutableIntStateOf(0)
         private set
+    var credited by mutableStateOf(false)
     var result by mutableStateOf<JSONObject?>(null)
     val frozen get() = used != 0
     fun accepts(now: Long) = !frozen && if (config.flash) now >= end

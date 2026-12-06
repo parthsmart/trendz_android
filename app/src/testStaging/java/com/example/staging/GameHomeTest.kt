@@ -10,6 +10,32 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class GameHomeTest {
+    @Test fun dailyAndHomeworkUseDifferentServerBindings() {
+        val mission = Assignment(JSONObject("""{"task_id":"t","task_title":"Flash","task_section":"flash"}"""), false)
+        val settings = mission.config(JSONObject("""{"flash_count":20,"flash_digits":2}""")).payload().getJSONObject("p_settings")
+        assertEquals("t", settings.getString("todo_task_id"))
+        assertEquals(20, settings.getInt("count"))
+        assertEquals(false, settings.has("homework_id"))
+        val homework = Assignment(JSONObject("""{"id":"h","title":"Practice","activity_type":"basics","category_id":"c"}"""), true)
+        val body = homework.config().payload()
+        assertEquals("h", body.getString("homework_id"))
+        assertEquals(false, body.has("todo_task_id"))
+        assertEquals(true, runCatching { homework.credit() }.isFailure)
+        assertEquals("score", homework.credit("session", "score").getString("p_result_id"))
+    }
+
+    @Test fun homeworkFiltersRecipientsAndKeepsHistoryWithoutAllowingRepeatSubmissions() {
+        val rows = org.json.JSONArray("""[{"id":"a","title":"Paper","activity_type":"paper","target_type":"level","target_level":"B1"},{"id":"b","title":"Other","activity_type":"paper","target_type":"student","target_student_id":"other"},{"id":"c","title":"Past","activity_type":"custom","target_type":"level","target_level":"B2"}]""")
+        val progress = org.json.JSONArray("""[{"student_id":"me","assignment_id":"c","status":"completed"},{"student_id":"other","assignment_id":"b","status":"completed"}]""")
+        val items = homeworkRows(rows, progress, "me", "B1")
+        assertEquals(listOf("a", "c"), items.map { it.id })
+        assertEquals(true, items.first().credit().isNull("p_session_id"))
+        assertEquals(true, items.last().done)
+        assertEquals(true, runCatching { items.last().credit() }.isFailure)
+        val pending = items.first().copy(completion = JSONObject("""{"status":"pending_review"}"""))
+        assertEquals(true, runCatching { pending.credit() }.isFailure)
+    }
+
     @Test fun mainRoundHonoursAllSectionsAndReusesRequestOnRetry() {
         val data = JSONObject("""{"assigned":true,"paper_available":true,"paper":{"sections":[{"key":"addition"},{"key":"division"}]}}""")
         val menu = MainMenu(data, JSONObject("""{"categories":["addition"]}"""))

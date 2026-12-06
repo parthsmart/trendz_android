@@ -181,6 +181,7 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
 
     fun closeMain() {
         if (busy || mainRun?.running == true) return
+        if (arena?.isEmpty() == true) arena = null
         mainMenu = null
         mainRun = null
         error = ""
@@ -230,6 +231,35 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
     internal var trainingRun by mutableStateOf<TrainingRun?>(null)
         private set
 
+    internal var mainHomework by mutableStateOf<String?>(null)
+        private set
+
+    internal fun startAssignment(item: Assignment) = task {
+        val mode = requireNotNull(item.mode)
+        if (mode == PracticeMode.Main) {
+            if (item.homework) {
+                val session = withContext(Dispatchers.IO) { service.practiceSession(mode) }
+                mainHomework = java.util.UUID.fromString(item.id).toString()
+                practice = mode to session
+            } else {
+                mainMenu = withContext(Dispatchers.IO) { service.mainMenu() }
+                arena = emptyList()
+            }
+            return@task
+        }
+        val config = withContext(Dispatchers.IO) { service.assignmentConfig(item) }
+        val data = withContext(Dispatchers.IO) { service.beginTraining(config) }
+        trainingRun = TrainingRun(config, data, SystemClock.elapsedRealtime())
+        training = TrainingOptions(mode, emptyMap())
+        arena = emptyList()
+    }
+
+    internal fun submitPaper(item: Assignment) = task {
+        require(item.paper)
+        withContext(Dispatchers.IO) { service.creditHomework(item.credit()) }
+        dashboard = withContext(Dispatchers.IO) { service.studentHome() }
+    }
+
     internal fun configureTraining(mode: PracticeMode) = task {
         training = withContext(Dispatchers.IO) { service.trainingOptions(mode) }
     }
@@ -244,17 +274,36 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
         val run = trainingRun ?: return@task
         if (run.result != null || !run.freeze(SystemClock.elapsedRealtime())) return@task
         run.result = withContext(Dispatchers.IO) { service.saveTraining(run) }
+        creditRun(run)
+    }
+
+    private suspend fun creditRun(run: TrainingRun) {
+        val item = run.config.assignment ?: return
+        val result = run.result ?: return
+        if (!item.homework || run.credited || result.opt("saved") == false) return
+        val payload = item.credit(run.data.getString("session_id"), result.field("result_id").ifBlank { null })
+        withContext(Dispatchers.IO) { service.creditHomework(payload) }
+        run.credited = true
+    }
+
+    fun retryCredit() = task {
+        trainingRun?.let { creditRun(it) }
     }
 
     fun backTraining() {
         if (busy) return
         error = ""
+        if (trainingRun?.config?.assignment != null) {
+            training = null
+            arena = null
+        }
         if (trainingRun != null) trainingRun = null else training = null
     }
 
     fun closePractice() {
         if (busy) return
         error = ""
+        mainHomework = null
         if (practice != null) practice = null else arena = null
     }
 
@@ -410,7 +459,7 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
     }
 
     internal val watchDuels: Boolean
-        get() = signedIn && arena == null && !showRushSetup && rush == null && live == null && round == null && selected == null && challengeOptions == null &&
+        get() = signedIn && practice == null && arena == null && !showRushSetup && rush == null && live == null && round == null && selected == null && challengeOptions == null &&
             (result.isBlank() || resultRow?.duelSection() == DuelSection.WAITING)
 
     internal suspend fun refreshVisibleDuels() {
@@ -464,6 +513,7 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
     fun signOut() = task {
         dashboard = null
         arena = null
+        if (arena?.isEmpty() == true) arena = null
         mainMenu = null
         mainRun = null
         training = null
