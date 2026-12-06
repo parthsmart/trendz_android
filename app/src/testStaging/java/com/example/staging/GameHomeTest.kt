@@ -10,6 +10,21 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class GameHomeTest {
+    @Test fun previewKeepsSavedLookAndLimitsAccessories() {
+        val original = defaultAvatar()
+        val preview = listOf("hair.bob", "accessory.star", "accessory.glasses", "accessory.pencil")
+            .fold(original, ::tryOn)
+        assertEquals("short", original.getString("hair"))
+        assertEquals("bob", preview.getString("hair"))
+        assertEquals("""["glasses","pencil"]""", preview.getJSONArray("accessories").toString())
+        assertEquals("""["pencil"]""", tryOn(preview, "accessory.glasses").getJSONArray("accessories").toString())
+    }
+
+    @Test fun storeUsesServerDiscountOrBasePrice() {
+        val item = JSONObject().put("cost", 50)
+        assertEquals(50, item.shopPrice())
+        assertEquals(40, item.put("price", 40).shopPrice())
+    }
     @Test fun rankLabelsRespectLevelAndGroupSize() {
         assertEquals("Unranked", rankText(0, 40, "Senior"))
         assertEquals("Top 3", rankText(3, 40, "KA 1"))

@@ -83,6 +83,7 @@ internal fun StudentGameHome(model: StagingModel) {
         TextButton({ model.playerPage(PlayerTab.Ranks) }) { Text("Leaderboard") }
         TextButton({ model.playerPage(PlayerTab.Badges) }) { Text("Badges") }
         TextButton({ model.playerPage(PlayerTab.Profile) }) { Text("Profile") }
+        TextButton({ model.playerPage(PlayerTab.Store) }) { Text("Store") }
     }
     val league = home?.league
     if (league != null || rating != null) {

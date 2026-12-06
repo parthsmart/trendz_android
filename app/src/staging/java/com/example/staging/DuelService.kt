@@ -177,6 +177,18 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
         return homeworkRows(rows, progress, studentId, level)
     }
 
+    fun shop(action: String, value: String): JSONObject {
+        val rpc = "$project/rest/v1/rpc/"
+        when (action) {
+            "buy" -> authorized(rpc + "avatar_buy", JSONObject().put("p_item", value))
+            "save" -> authorized(rpc + "avatar_save", JSONObject().put("p_look", JSONObject(value)).put("p_mode", "avatar"))
+            "photo" -> authorized(rpc + "avatar_save", JSONObject().put("p_look", JSONObject.NULL).put("p_mode", "photo"))
+            else -> require(action == "load")
+        }
+        return JSONObject(authorized(rpc + "avatar_store_state", JSONObject().put("p_student", studentId)))
+            .also { require(it.getBoolean("is_self")) }
+    }
+
     fun playerData(tab: PlayerTab, board: String, period: String): JSONObject {
         val rpc = "$project/rest/v1/rpc/"
         return when (tab) {

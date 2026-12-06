@@ -160,6 +160,10 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
         playerTab = tab
     }
 
+    internal suspend fun shop(action: String, value: String = "") = requests.withLock {
+        withContext(Dispatchers.IO) { service.shop(action, value) }
+    }
+
     internal suspend fun playerData(tab: PlayerTab, board: String, period: String) = requests.withLock {
         withContext(Dispatchers.IO) { service.playerData(tab, board, period) }
     }
