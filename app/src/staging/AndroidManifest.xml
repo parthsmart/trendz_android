@@ -1,5 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET" />
+    <queries><intent><action android:name="android.intent.action.TTS_SERVICE" /></intent></queries>
     <application android:networkSecurityConfig="@xml/staging_network">
         <activity android:name=".MainActivity" tools:node="remove" />
         <activity android:name=".staging.StagingActivity" android:exported="true">

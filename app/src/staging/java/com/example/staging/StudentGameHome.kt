@@ -85,6 +85,10 @@ internal fun StudentGameHome(model: StagingModel) {
         TextButton({ model.playerPage(PlayerTab.Profile) }) { Text("Profile") }
         TextButton({ model.playerPage(PlayerTab.Store) }) { Text("Store") }
     }
+    OutlinedButton({ model.journey() }, Modifier.fillMaxWidth(), enabled = !model.busy) {
+        Text("🏝️   My journey", Modifier.weight(1f))
+        Text("Explore →")
+    }
     val league = home?.league
     if (league != null || rating != null) {
         OutlinedCard(onClick = { model.playerPage(PlayerTab.League) }, modifier = Modifier.fillMaxWidth()) {

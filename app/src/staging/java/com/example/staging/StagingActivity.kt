@@ -155,6 +155,42 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
     internal var playerTab by mutableStateOf<PlayerTab?>(null)
         private set
 
+    internal var island by mutableStateOf<JSONObject?>(null)
+        private set
+    internal var expedition by mutableStateOf<JourneyRun?>(null)
+        private set
+    internal var journeyResult by mutableStateOf<JSONObject?>(null)
+        private set
+
+    internal fun journey(kind: String? = null) = task {
+        val data = withContext(Dispatchers.IO) { service.world(kind) }
+        island = data
+        expedition = null
+        journeyResult = null
+        playerPage(PlayerTab.Journey)
+    }
+
+    internal fun startJourney(kind: String) = task {
+        if (expedition != null) return@task
+        val body = JSONObject().put("action", "journey_start").put("kind", kind)
+        expedition = JourneyRun(withContext(Dispatchers.IO) { service.journeyRound(body) })
+    }
+
+    internal fun finishJourney(run: JourneyRun) = task {
+        if (expedition !== run) return@task
+        val body = run.submission()
+        journeyResult = withContext(Dispatchers.IO) { service.journeyRound(body) }
+        expedition = null
+    }
+
+    internal fun leaveJourney() {
+        if (busy) return
+        expedition = null
+        journeyResult = null
+        island = null
+        playerPage(null)
+    }
+
     internal fun playerPage(tab: PlayerTab?) {
         error = ""
         playerTab = tab
@@ -527,6 +563,9 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
 
     fun home() = task { challengeOptions = null; sentMessage = ""; selected = null; resultRow = null; result = ""; loadInbox() }
     fun signOut() = task {
+        island = null
+        expedition = null
+        journeyResult = null
         playerTab = null
         dashboard = null
         arena = null

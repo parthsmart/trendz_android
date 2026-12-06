@@ -64,7 +64,7 @@ internal fun StagingDuels(model: StagingModel = viewModel()) {
     }
     Surface(Modifier.fillMaxSize()) {
         val scroll = rememberScrollState()
-        LaunchedEffect(model.error, model.playerTab, model.trainingRun, model.arena, model.showRushSetup, model.mainRun) {
+        LaunchedEffect(model.error, model.playerTab, model.trainingRun, model.arena, model.showRushSetup, model.mainRun, model.expedition, model.journeyResult) {
             scroll.scrollTo(0)
         }
         Column(Modifier.safeDrawingPadding().imePadding().verticalScroll(scroll)

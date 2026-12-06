@@ -82,6 +82,14 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
     fun practiceAccess() = JSONObject(authorized("$project/rest/v1/rpc/get_student_effective_access",
         JSONObject().put("p_student_id", studentId)))
 
+    fun world(kind: String?): JSONObject {
+        val rpc = "$project/rest/v1/rpc/"
+        if (kind != null) authorized(rpc + "set_my_mascot", JSONObject().put("p_kind", kind).put("p_equipped", JSONObject.NULL))
+        return JSONObject(authorized(rpc + "my_world", JSONObject()))
+    }
+
+    fun journeyRound(body: JSONObject) = JSONObject(authorized("$api/api/drill", body))
+
     fun mainRound(body: JSONObject) = JSONObject(authorized("$api/api/jmcwc", body))
 
     fun mainMenu(): MainMenu {

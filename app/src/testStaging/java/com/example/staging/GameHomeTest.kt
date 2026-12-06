@@ -10,6 +10,24 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class GameHomeTest {
+    @Test fun bossNeedsFiveCompletedStagesAndANonemptyIsland() {
+        val stages = List(6) { JSONObject().put("done", 1).put("rounds_needed", 2) }
+        assertEquals(false, emptyList<JSONObject>().bossReady())
+        stages.take(4).forEach { it.put("done", 2) }
+        assertEquals(false, stages.bossReady())
+        stages[4].put("done", 3)
+        assertEquals(true, stages.bossReady())
+        assertEquals("Abacus Atoll", islands["Level 1"])
+    }
+
+    @Test fun journeyHandsInAnswersInOrderWithoutClientScores() {
+        val run = JourneyRun(JSONObject("""{"session_id":"s","minutes":10,"questions":[{},{}]}"""))
+        run.answers[0] = "12"
+        val body = run.submission()
+        assertEquals("""["12",""]""", body.getJSONArray("answers").toString())
+        assertEquals("s", body.getString("session_id"))
+        assertEquals(false, body.has("passed"))
+    }
     @Test fun extraShelvesRequireServerAccess() {
         assertEquals(shelves, storeShelves(JSONObject()))
         assertEquals(shelves, storeShelves(JSONObject().put("extras_enabled", false)))

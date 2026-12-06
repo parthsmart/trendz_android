@@ -12,7 +12,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 
-internal enum class PlayerTab { Ranks, League, Badges, Profile, Store }
+internal enum class PlayerTab { Ranks, League, Badges, Profile, Store, Journey }
 
 internal fun rankText(rank: Int, size: Int, level: String?): String {
     if (rank <= 0) return "Unranked"
@@ -33,6 +33,10 @@ private val boards = linkedMapOf("xp" to "XP", "points" to "Points", "practice_d
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PlayerScreen(model: StagingModel, tab: PlayerTab) {
+    if (tab == PlayerTab.Journey) {
+        JourneyScreen(model)
+        return
+    }
     if (tab == PlayerTab.Store) {
         StoreScreen(model)
         return
@@ -54,7 +58,7 @@ internal fun PlayerScreen(model: StagingModel, tab: PlayerTab) {
         TextButton({ retry++ }, enabled = data != null || failed) { Text("Refresh") }
     }
     SecondaryScrollableTabRow(selectedTabIndex = tab.ordinal, edgePadding = 0.dp) {
-        PlayerTab.entries.forEach { page ->
+        PlayerTab.entries.filter { it != PlayerTab.Journey }.forEach { page ->
             Tab(tab == page, { model.playerPage(page) }, text = { Text(page.name) })
         }
     }
