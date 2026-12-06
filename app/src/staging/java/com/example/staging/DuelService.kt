@@ -180,6 +180,8 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
     fun shop(action: String, value: String): JSONObject {
         val rpc = "$project/rest/v1/rpc/"
         when (action) {
+            "equip" -> authorized(rpc + "store_equip", JSONObject().put("p_slot", value.substringBefore('.'))
+                .put("p_value", value.substringAfter('.')))
             "buy" -> authorized(rpc + "avatar_buy", JSONObject().put("p_item", value))
             "save" -> authorized(rpc + "avatar_save", JSONObject().put("p_look", JSONObject(value)).put("p_mode", "avatar"))
             "photo" -> authorized(rpc + "avatar_save", JSONObject().put("p_look", JSONObject.NULL).put("p_mode", "photo"))

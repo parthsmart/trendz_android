@@ -10,6 +10,13 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class GameHomeTest {
+    @Test fun extraShelvesRequireServerAccess() {
+        assertEquals(shelves, storeShelves(JSONObject()))
+        assertEquals(shelves, storeShelves(JSONObject().put("extras_enabled", false)))
+        val expanded = storeShelves(JSONObject().put("extras_enabled", true))
+        assertEquals(7, (expanded - shelves.toSet()).size)
+        assertEquals(true, "pet" in expanded)
+    }
     @Test fun previewKeepsSavedLookAndLimitsAccessories() {
         val original = defaultAvatar()
         val preview = listOf("hair.bob", "accessory.star", "accessory.glasses", "accessory.pencil")

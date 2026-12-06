@@ -20,6 +20,9 @@ import org.json.JSONObject
 internal val shelves = listOf("hair", "hair_color", "outfit", "outfit_color", "headwear", "headwear_color", "accessory", "background", "frame")
 internal fun defaultAvatar() = JSONObject("""{"skin":2,"hair":"short","hair_color":"black","outfit":"tee","outfit_color":"blue","headwear":"none","headwear_color":"navy","accessories":[],"background":"sky","frame":"none"}""")
 
+internal fun storeShelves(data: JSONObject) = if (data.optBoolean("extras_enabled"))
+    shelves + listOf("pet", "runner", "victory", "entrance", "abacus_skin", "sound_pack", "emote_pack") else shelves
+
 internal fun tryOn(look: JSONObject, key: String): JSONObject {
     val slot = key.substringBefore('.')
     require(slot in shelves)
@@ -75,9 +78,10 @@ internal fun StoreScreen(model: StagingModel) {
             try {
                 val result = model.shop(action, value)
                 state = result
-                look = result.getJSONObject("style").optJSONObject("look") ?: defaultAvatar()
+                if (action != "equip" && action != "buy") look = result.getJSONObject("style").optJSONObject("look") ?: defaultAvatar()
                 note = when (action) {
                     "buy" -> "Added to inventory. Select it to try it on."
+                    "equip" -> "Inventory updated"
                     "save" -> "Avatar saved"
                     "photo" -> "Profile photo restored"
                     else -> ""
@@ -100,7 +104,8 @@ internal fun StoreScreen(model: StagingModel) {
     if (note.isNotBlank()) Text(note)
     val data = state ?: return
     val coins = data.getJSONObject("coins").getInt("balance")
-    val items = data.getJSONArray("items").records().filter { it.field("slot") in shelves }
+    val categories = storeShelves(data)
+    val items = data.getJSONArray("items").records().filter { it.field("slot") in categories }
     val style = data.getJSONObject("style")
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         Portrait(look.toString())
@@ -116,12 +121,18 @@ internal fun StoreScreen(model: StagingModel) {
         FilterChip(!inventory, { inventory = false }, { Text("Store") })
         FilterChip(inventory, { inventory = true }, { Text("Inventory · " + items.count { it.optBoolean("owned") }) })
     }
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        shelves.forEach { key ->
-            FilterChip(slot == key, { slot = key }, { Text(key.replace('_',' ').replaceFirstChar { it.uppercase() }) })
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        OutlinedButton({ menu = true }, Modifier.fillMaxWidth()) {
+            Text(slot.replace('_',' ').replaceFirstChar { it.uppercase() } + "  ▼")
+        }
+        DropdownMenu(menu, { menu = false }) {
+        categories.forEach { key ->
+            DropdownMenuItem({ Text(key.replace('_',' ').replaceFirstChar { it.uppercase() }) }, { slot = key; menu = false })
+        }
         }
     }
-    if (inventory) {
+    if (inventory && slot in shelves) {
         Text("Skin tone · Tap to preview")
         Row(Modifier.horizontalScroll(rememberScrollState())) {
             repeat(6) { i ->
@@ -151,7 +162,13 @@ internal fun StoreScreen(model: StagingModel) {
                         else -> "$price coins" + if (item.optBoolean("featured")) " · Sale" else ""
                     })
                 }
-                if (inventory) TextButton({ look = tryOn(look, key) }, enabled = !busy) {
+                if (inventory && slot == "emote_pack") Text("Unlocked")
+                else if (inventory && slot !in shelves) {
+                    val active = style.optJSONObject("extras")?.field(slot).orEmpty().ifBlank { "none" } == value
+                    TextButton({ request("equip", if (active) "$slot.none" else key) }, enabled = !busy && !(active && value == "none")) {
+                        Text(if (!active) "Equip" else if (value == "none") "Selected" else "Remove")
+                    }
+                } else if (inventory) TextButton({ look = tryOn(look, key) }, enabled = !busy) {
                     Text(if (!worn) "Try on" else if (slot == "accessory") "Remove" else "Selected")
                 } else if (!locked && !seasonal && price > 0) {
                     OutlinedButton({ purchase = item }, enabled = !busy && coins >= price) {
