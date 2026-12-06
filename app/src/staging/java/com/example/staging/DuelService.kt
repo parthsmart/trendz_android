@@ -185,6 +185,9 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
         return homeworkRows(rows, progress, studentId, level)
     }
 
+    fun claimChest(kind: String, period: String) = JSONObject(authorized("$project/rest/v1/rpc/chest_claim",
+        JSONObject().put("p_kind", kind).put("p_period", period)))
+
     fun shop(action: String, value: String): JSONObject {
         val rpc = "$project/rest/v1/rpc/"
         when (action) {

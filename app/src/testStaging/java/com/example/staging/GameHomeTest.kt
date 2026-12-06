@@ -10,6 +10,20 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class GameHomeTest {
+    @Test fun onlyReadyUnclaimedChestsHaveAPeriodForSubmission() {
+        val chest = JSONObject().put("ready", true).put("period", JSONObject.NULL)
+        assertEquals(null, chest.claimPeriod())
+        chest.put("period", "day:2026-12-06")
+        assertEquals("day:2026-12-06", chest.claimPeriod())
+        assertEquals(null, chest.put("claimed", true).claimPeriod())
+        assertEquals(null, chest.put("claimed", false).put("ready", false).claimPeriod())
+    }
+
+    @Test fun duplicateBonusIsIncludedOnce() {
+        val prize = JSONObject().put("coins", 20)
+        assertEquals(20, prize.rewardCoins())
+        assertEquals(25, prize.put("duplicate_coins", 5).rewardCoins())
+    }
     @Test fun bossNeedsFiveCompletedStagesAndANonemptyIsland() {
         val stages = List(6) { JSONObject().put("done", 1).put("rounds_needed", 2) }
         assertEquals(false, emptyList<JSONObject>().bossReady())

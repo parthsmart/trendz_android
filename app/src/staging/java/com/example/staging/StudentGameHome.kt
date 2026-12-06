@@ -89,6 +89,10 @@ internal fun StudentGameHome(model: StagingModel) {
         Text("🏝️   My journey", Modifier.weight(1f))
         Text("Explore →")
     }
+    FilledTonalButton({ model.openRewards() }, Modifier.fillMaxWidth(), enabled = !model.busy) {
+        Text("🎁   Rewards", Modifier.weight(1f))
+        Text("Chests & cards →")
+    }
     val league = home?.league
     if (league != null || rating != null) {
         OutlinedCard(onClick = { model.playerPage(PlayerTab.League) }, modifier = Modifier.fillMaxWidth()) {

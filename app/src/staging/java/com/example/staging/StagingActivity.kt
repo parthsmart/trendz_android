@@ -196,6 +196,27 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
         playerTab = tab
     }
 
+    internal var rewards by mutableStateOf<JSONObject?>(null)
+        private set
+    internal var reveal by mutableStateOf<JSONObject?>(null)
+        private set
+
+    internal fun openRewards() = task {
+        rewards = withContext(Dispatchers.IO) { service.shop("load", "") }
+        playerPage(PlayerTab.Rewards)
+    }
+
+    internal fun claimChest(kind: String) = task {
+        val chest = rewards?.getJSONObject("chests")?.getJSONObject(kind) ?: return@task
+        val period = chest.claimPeriod() ?: return@task
+        if (reveal != null) return@task
+        reveal = withContext(Dispatchers.IO) { service.claimChest(kind, period) }
+        rewards = null
+        rewards = withContext(Dispatchers.IO) { service.shop("load", "") }
+    }
+
+    internal fun dismissReward() { reveal = null }
+
     internal suspend fun shop(action: String, value: String = "") = requests.withLock {
         withContext(Dispatchers.IO) { service.shop(action, value) }
     }
@@ -563,6 +584,8 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
 
     fun home() = task { challengeOptions = null; sentMessage = ""; selected = null; resultRow = null; result = ""; loadInbox() }
     fun signOut() = task {
+        rewards = null
+        reveal = null
         island = null
         expedition = null
         journeyResult = null
