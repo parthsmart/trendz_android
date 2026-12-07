@@ -10,6 +10,22 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class GameHomeTest {
+    @Test fun weeklyFlashAllowsRemainingTriesOnlyWhileOpen() {
+        val row = JSONObject("""{"kind":"flash","question_count":2,"attempt":"started","tries_started":1}""")
+        assertEquals(false, weeklyPlayable(row,row,false))
+        assertEquals(true, weeklyPlayable(row,row,true))
+        assertEquals(false, weeklyPlayable(row,row.put("tries_started",2),true))
+        assertEquals(false, weeklyPlayable(row,row.put("attempt","submitted"),true))
+    }
+
+    @Test fun weeklyTimerAndSubmissionUseSessionContract() {
+        val run = weeklyRun(JSONObject("""{"kind":"basics","seconds":30,"session_id":"a","questions":[{"text":"2+2"}]}"""),100L)
+        assertEquals(30100L,run.end)
+        run.edit("4",2000L)
+        run.next(3000L)
+        assertEquals("4",run.weeklyAnswers().getJSONArray("answers").getString(0))
+        assertEquals("50 / 56 correct · 89%",weeklyScore(JSONObject("""{"correct":50,"total":56}""")))
+    }
     @Test fun duelEffectsRespectStoreSwitchAndRecognizedItems() {
         val items = JSONObject("""{"pet":"cat","runner":"rocket","victory":"crown","entrance":"portal","sound_pack":"arcade"}""")
         assertEquals(RaceStyle(), raceStyleFrom(false, items))

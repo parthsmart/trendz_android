@@ -117,6 +117,11 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
             else authorized(if (config.memory) "$api/api/memoriad" else "$api/api/drill", body))
     }
 
+    fun weeklyList() = JSONArray(authorized("$project/rest/v1/rpc/my_weekly_tests", JSONObject())).records()
+    fun weeklyHistory(id: String) = JSONObject(authorized("$project/rest/v1/rpc/my_weekly_test_practice",
+        JSONObject().put("p_test", id)))
+    fun weekly(body: JSONObject) = JSONObject(authorized("$api/api/weekly-test", body))
+
     fun saveTraining(run: TrainingRun): JSONObject {
         val id = run.data.getString("session_id")
         return if (run.config.flash) JSONObject(authorized("$project/rest/v1/rpc/flash_submit",

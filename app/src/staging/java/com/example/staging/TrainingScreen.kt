@@ -98,14 +98,14 @@ internal fun TrainingScreen(model: StagingModel, options: TrainingOptions) {
 }
 
 @Composable
-private fun TrainingPlayer(model: StagingModel, run: TrainingRun) {
+internal fun TrainingPlayer(model: StagingModel, run: TrainingRun) {
     val flash = run.config.flash
     var now by remember(run) { mutableLongStateOf(elapsedRealtime()) }
     val complete = !flash && (now >= run.end || (!run.config.worksheet && run.answers.size == run.items.length()))
     LaunchedEffect(run, run.frozen, complete) {
         if (run.frozen) return@LaunchedEffect
         if (complete) {
-            if (run.answers.any { it.isNotBlank() }) model.finishTraining()
+            if (run.answers.any { it.isNotBlank() } || model.playerTab == PlayerTab.Weekly) model.finishTraining()
             return@LaunchedEffect
         }
         while (now < run.end) {
@@ -137,7 +137,7 @@ private fun TrainingPlayer(model: StagingModel, run: TrainingRun) {
         run.frozen -> if (model.busy) Text("Saving…") else Button(model::finishTraining) { Text("Retry save") }
         complete -> if (run.answers.none { it.isNotBlank() }) {
             Text("Time’s up. No answers were submitted.")
-            Button(model::backTraining) { Text("Try again") }
+            if (model.playerTab != PlayerTab.Weekly) Button(model::backTraining) { Text("Try again") }
         }
         now < run.start -> Text("Get ready · ${(run.start - now + 999) / 1000}", style = MaterialTheme.typography.headlineLarge)
         run.config.worksheet -> ElementPlayer(run, now, model)

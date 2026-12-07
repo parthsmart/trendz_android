@@ -106,7 +106,7 @@ internal class TrainingRun(val config: TrainingConfig, val data: JSONObject, cre
         if (frozen) return true
         if (config.flash) {
             if (!accepts(now) || input.toLongOrNull() == null) return false
-        } else if (answers.none { it.isNotBlank() }) return false
+        } else if (answers.none { it.isNotBlank() } && !(data.optBoolean("weekly") && now >= end)) return false
         timedOut = now >= end
         used = ((now.coerceAtMost(end) - start + 500) / 1000).toInt().coerceAtLeast(1)
         return true

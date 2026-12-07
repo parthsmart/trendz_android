@@ -343,9 +343,36 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
         trainingRun = TrainingRun(config, data, SystemClock.elapsedRealtime())
     }
 
+    internal var tests by mutableStateOf(emptyList<JSONObject>())
+        private set
+    internal var weeklyHistory by mutableStateOf<JSONObject?>(null)
+        private set
+
+    internal fun loadWeekly(id: String? = null, newPractice: Boolean = false) = task {
+        val rows = withContext(Dispatchers.IO) {
+            if (newPractice) service.weekly(JSONObject().put("action", "practice_begin").put("test_id", requireNotNull(id)))
+            service.weeklyList()
+        }
+        val history = if (id == null) null else withContext(Dispatchers.IO) { service.weeklyHistory(id) }
+        tests = rows
+        weeklyHistory = history
+        trainingRun = null
+        playerPage(PlayerTab.Weekly)
+    }
+
+    internal fun startWeekly(body: JSONObject) = task {
+        if (trainingRun != null) return@task
+        val data = withContext(Dispatchers.IO) { service.weekly(body) }
+        trainingRun = weeklyRun(data, SystemClock.elapsedRealtime())
+    }
+
     fun finishTraining() = task {
         val run = trainingRun ?: return@task
         if (run.result != null || !run.freeze(SystemClock.elapsedRealtime())) return@task
+        if (playerTab == PlayerTab.Weekly) {
+            run.result = withContext(Dispatchers.IO) { service.weekly(run.weeklyAnswers()) }
+            return@task
+        }
         run.result = withContext(Dispatchers.IO) { service.saveTraining(run) }
         creditRun(run)
     }
@@ -584,6 +611,8 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
 
     fun home() = task { challengeOptions = null; sentMessage = ""; selected = null; resultRow = null; result = ""; loadInbox() }
     fun signOut() = task {
+        tests = emptyList()
+        weeklyHistory = null
         rewards = null
         reveal = null
         island = null
