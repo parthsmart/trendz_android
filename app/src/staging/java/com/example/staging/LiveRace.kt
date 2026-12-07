@@ -19,6 +19,8 @@ internal fun serverTime(value: String): Long {
 }
 
 internal class LiveRace(private val service: DuelService, private val requests: Mutex, initialId: String? = null) {
+    val style = service.raceStyle
+    var lastCue = ""
     var id by mutableStateOf(initialId)
         private set
     var state by mutableStateOf<JSONObject?>(null)

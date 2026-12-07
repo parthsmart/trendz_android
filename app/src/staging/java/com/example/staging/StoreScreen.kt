@@ -68,6 +68,8 @@ internal fun StoreScreen(model: StagingModel) {
     var note by remember { mutableStateOf("") }
     var inventory by remember { mutableStateOf(false) }
     var slot by remember { mutableStateOf("hair") }
+    var preview by remember { mutableStateOf<JSONObject?>(null) }
+    preview?.let { RacePreview(it) { preview = null } }
     var purchase by remember { mutableStateOf<JSONObject?>(null) }
     val scope = rememberCoroutineScope()
     fun request(action: String, value: String = "") {
@@ -156,6 +158,8 @@ internal fun StoreScreen(model: StagingModel) {
             Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(item.field("name"), style = MaterialTheme.typography.titleMedium)
+                    if (slot in listOf("runner", "pet", "entrance", "victory", "sound_pack"))
+                        TextButton({ preview = item }) { Text("Preview") }
                     if (!inventory) Text(when {
                         locked -> item.field("how").ifBlank { "Earn through practice" }
                         seasonal -> "Season exclusive"

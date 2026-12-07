@@ -67,14 +67,13 @@ internal fun LiveBanner(enabled: Boolean, play: () -> Unit) {
 }
 
 @Composable
-private fun Lane(name: String, score: Int, leader: Int, color: Color) {
+private fun Lane(name: String, score: Int, leader: Int, color: Color, runner: String = "") {
     val progress by animateFloatAsState(score.toFloat() / leader, label = "Race progress")
     Row {
         Text(name, Modifier.weight(1f), maxLines = 1)
         Text(score.toString(), color = color, style = MaterialTheme.typography.titleMedium)
     }
-    LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().height(7.dp),
-        color = color, trackColor = Color.White.copy(alpha = .16f))
+    RunnerTrack(progress, runner, color)
 }
 
 @Composable
@@ -129,6 +128,10 @@ internal fun LiveRaceScreen(race: LiveRace, exit: () -> Unit) {
         }
     } else other.getInt("correct")
     val leader = maxOf(mine, theirs, 1)
+    val won = race.finished && data.field("result") == "won"
+    val entering = !race.finished && now < race.start
+    val style = race.style
+    RaceAudio(race, mine, won, entering)
     RacePanel {
         val heading = when {
             race.finished -> data.outcomeLabel()
@@ -136,8 +139,13 @@ internal fun LiveRaceScreen(race: LiveRace, exit: () -> Unit) {
             now >= race.end -> "Checking scores…"
             else -> "${data.getString("category_name")}  ·  ${(race.end - now + 999) / 1000}s"
         }
-        Text(heading, style = MaterialTheme.typography.headlineSmall)
-        Lane("You", mine, leader, gold)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(heading, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+            key(race.id, entering, won) {
+                EffectIcon(if (won) style.victory else if (entering) style.entrance else "")
+            }
+        }
+        Lane(listOf(style.pet, "You").filter { it.isNotEmpty() }.joinToString("  "), mine, leader, gold, style.runner)
         Lane(other.getString("name"), theirs, leader, Color(0xFF87E7FF))
         if (race.finished) Text("${me.optInt("attempted")} attempted  ·  ${me.optInt("xp")} XP")
     }

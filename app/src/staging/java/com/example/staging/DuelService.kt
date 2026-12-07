@@ -12,6 +12,8 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
     private val api = "http://127.0.0.1:3107"
     private val project = "https://xhgzbbkvwojwfbexvcmh.supabase.co"
     private var publicKey = ""
+    @Volatile var raceStyle = RaceStyle()
+        private set
     @Volatile private var token = ""
     private var refresh = ""
 
@@ -199,7 +201,10 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
             else -> require(action == "load")
         }
         return JSONObject(authorized(rpc + "avatar_store_state", JSONObject().put("p_student", studentId)))
-            .also { require(it.getBoolean("is_self")) }
+            .also {
+                require(it.getBoolean("is_self"))
+                raceStyle = raceStyleFrom(it.optBoolean("extras_enabled"), it.optJSONObject("style")?.optJSONObject("extras"))
+            }
     }
 
     fun playerData(tab: PlayerTab, board: String, period: String): JSONObject {
@@ -222,6 +227,10 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
             null
         }
         val level = read("social_home")?.let { JSONObject(it).field("level") }
+        raceStyle = read("my_store_extras")?.let {
+            val data = JSONObject(it)
+            raceStyleFrom(data.optBoolean("enabled"), data.optJSONObject("extras"))
+        } ?: RaceStyle()
         val streak = read("streak_for", student)?.let {
             if (it.trimStart().startsWith("[")) JSONArray(it).optJSONObject(0) else JSONObject(it)
         }
