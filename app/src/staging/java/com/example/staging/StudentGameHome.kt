@@ -97,6 +97,10 @@ internal fun StudentGameHome(model: StagingModel) {
         Text("Weekly tests", Modifier.weight(1f))
         Text("Tests & results →")
     }
+    OutlinedButton({ model.playerPage(PlayerTab.Report) }, Modifier.fillMaxWidth(), enabled = !model.busy) {
+        Text("Monthly report", Modifier.weight(1f))
+        Text("My progress →")
+    }
     val league = home?.league
     if (league != null || rating != null) {
         OutlinedCard(onClick = { model.playerPage(PlayerTab.League) }, modifier = Modifier.fillMaxWidth()) {

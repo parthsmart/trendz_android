@@ -10,6 +10,25 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class GameHomeTest {
+    @Test fun monthNavigationCrossesYearsInIndia() {
+        assertEquals("2025-12-01", reportMonth("2026-01-01", -1))
+        assertEquals("2027-01-01", reportMonth("2026-12-01", 1))
+        assertEquals("Feb 2024", reportMonth("2024-02-29", 0, "MMM yyyy"))
+    }
+
+    @Test fun reportsTreatMissingAccuracyDifferentlyFromZero() {
+        val baseline = JSONObject().put("accuracy", 78.8)
+        val current = JSONObject().put("accuracy", 11.1)
+        assertEquals("-67.7 pts", reportDelta(current, baseline, "accuracy"))
+        assertEquals("—", reportDelta(current, JSONObject(), "accuracy"))
+        assertEquals("+11.1 pts", reportDelta(current, JSONObject().put("accuracy", 0), "accuracy"))
+    }
+
+    @Test fun categoryComparisonsExcludeEmptyResults() {
+        val data = listOf(0, 80, 100).map { JSONObject().put("entries", 1).put("accuracy", it) }
+        val rows = data + JSONObject().put("entries", 0).put("accuracy", 95) + JSONObject().put("entries", 1)
+        assertEquals(listOf(100, 80, 0), measuredCategories(rows).map { it.optInt("accuracy") })
+    }
     @Test fun weeklyFlashAllowsRemainingTriesOnlyWhileOpen() {
         val row = JSONObject("""{"kind":"flash","question_count":2,"attempt":"started","tries_started":1}""")
         assertEquals(false, weeklyPlayable(row,row,false))

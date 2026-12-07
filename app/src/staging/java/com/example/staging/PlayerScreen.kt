@@ -12,7 +12,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 
-internal enum class PlayerTab { Ranks, League, Badges, Profile, Store, Journey, Rewards, Weekly }
+internal enum class PlayerTab { Ranks, League, Badges, Profile, Store, Journey, Rewards, Weekly, Report }
 
 internal fun rankText(rank: Int, size: Int, level: String?): String {
     if (rank <= 0) return "Unranked"
@@ -33,6 +33,10 @@ private val boards = linkedMapOf("xp" to "XP", "points" to "Points", "practice_d
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PlayerScreen(model: StagingModel, tab: PlayerTab) {
+    if (tab == PlayerTab.Report) {
+        MonthlyScreen(model)
+        return
+    }
     if (tab == PlayerTab.Weekly) {
         WeeklyScreen(model)
         return

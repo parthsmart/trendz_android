@@ -217,6 +217,10 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
 
     internal fun dismissReward() { reveal = null }
 
+    internal suspend fun report(month: String?) = requests.withLock {
+        withContext(Dispatchers.IO) { service.monthlyReport(month) }
+    }
+
     internal suspend fun shop(action: String, value: String = "") = requests.withLock {
         withContext(Dispatchers.IO) { service.shop(action, value) }
     }
