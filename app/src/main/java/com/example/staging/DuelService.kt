@@ -299,10 +299,15 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
             read("my_xp_summary", student)?.let { JSONObject(it) },
             read("arena_summary")?.let { JSONObject(it).optJSONObject("league") },
             read("todo_for", student)?.let { JSONArray(it) },
-            read("my_rush_bests")?.let { JSONArray(it) },
+            if (featureAllowed("rush_mode")) read("my_rush_bests")?.let { JSONArray(it) } else null,
             level, streak, try { homework(level) } catch (_: IOException) { null }
         )
     }
+
+    /** Owner's feature switches; if the check can't run, the feature stays on (same as the website). */
+    fun featureAllowed(key: String): Boolean = try {
+        authorized("$project/rest/v1/rpc/feature_allowed", JSONObject().put("p_key", key)).trim() != "false"
+    } catch (_: IOException) { true }
 
     fun friends(): JSONObject {
         val home = JSONObject(authorized("$project/rest/v1/rpc/social_home", JSONObject()))

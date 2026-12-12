@@ -35,5 +35,8 @@ class GameHubTest {
         assertEquals("KA1", levelBadge(" ka1 "))
         assertEquals("★", levelBadge(null))
         assertEquals("★", levelBadge(""))
+        assertEquals("L1", levelBadge("Level 1"))
+        assertEquals("L12", levelBadge("level12"))
+        assertEquals("JR2", levelBadge("Jr 2"))
     }
 }

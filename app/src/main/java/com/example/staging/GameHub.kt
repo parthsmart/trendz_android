@@ -111,8 +111,11 @@ internal fun HeroBanner(home: StudentHome?, coins: Int?, modifier: Modifier = Mo
     }
 }
 
-internal fun levelBadge(level: String?): String =
-    level?.trim()?.uppercase()?.take(4)?.ifBlank { null } ?: "★"
+internal fun levelBadge(level: String?): String {
+    val text = level?.trim().orEmpty()
+    Regex("""(?i)^level\s*(\d+)$""").find(text)?.let { return "L" + it.groupValues[1] }
+    return text.uppercase().replace(" ", "").take(4).ifBlank { "★" }
+}
 
 @Composable
 private fun StatPill(icon: String, value: String) {
