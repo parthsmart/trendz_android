@@ -21,8 +21,8 @@ android {
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-    // Live backend: the hosted website and the production Supabase project.
-    buildConfigField("String", "API_BASE", "\"https://www.trendzabacus.com\"")
+    // Live backend: the hosted website (Vercel production; trendzabacus.com is served elsewhere) and the production Supabase project.
+    buildConfigField("String", "API_BASE", "\"https://trendz-tracker.vercel.app\"")
     buildConfigField("String", "SUPABASE_URL", "\"https://kgzivhavpsvitwrscrrj.supabase.co\"")
     buildConfigField("String", "ENV_LABEL", "\"\"")
   }
