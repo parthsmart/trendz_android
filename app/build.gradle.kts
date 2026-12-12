@@ -47,6 +47,8 @@ android {
 
   buildTypes {
     release {
+      // Bundle native debug symbols so Play can read native crash reports.
+      ndk { debugSymbolLevel = "SYMBOL_TABLE" }
       isCrunchPngs = false
       isMinifyEnabled = false
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
