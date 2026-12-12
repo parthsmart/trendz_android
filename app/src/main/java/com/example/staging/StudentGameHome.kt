@@ -42,6 +42,7 @@ internal fun StudentGameHome(model: StagingModel) {
     val rating = model.lobby?.optJSONObject("rating")
     val turns = model.inbox.count { it.duelSection() == DuelSection.YOUR_TURN }
     var expanded by rememberSaveable { mutableStateOf(false) }
+    HeroBanner(home, model.coins)
     if (home == null) LinearProgressIndicator(Modifier.fillMaxWidth())
     val count = model.notices.count { it.activeNotice() } + model.inbox.count { it.duelNotice() }
     OutlinedButton(model::openNotices, Modifier.fillMaxWidth(), enabled = !model.busy) {
@@ -59,53 +60,17 @@ internal fun StudentGameHome(model: StagingModel) {
                 Color(0xFFFFE5B0), Color(0xFF663400), !model.busy, model::openRush)
         }
     }
-    if (home?.xp != null || rating != null || home?.league != null) {
-        Text("Season progress", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+    Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        ModeTile(Modifier.weight(1f), "TESTS", "Weekly test", "Tests & results",
+            Color(0xFFDDF5E6), Color(0xFF0F5132), !model.busy) { model.loadWeekly() }
+        ModeTile(Modifier.weight(1f), "REPORT", "This month", "My progress",
+            Color(0xFFF3E1FF), Color(0xFF4B1F70), !model.busy) { model.playerPage(PlayerTab.Report) }
     }
-    home?.xp?.let { xp ->
-        val tier = xp.optJSONObject("tier")
-        val points = xp.optInt("season_xp", xp.optInt("total_xp"))
-        val next = tier?.optInt("next_floor") ?: 0
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Box(contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(progress = { tierFraction(points, tier?.optInt("floor") ?: 0, next) },
-                    modifier = Modifier.size(64.dp), strokeWidth = 6.dp,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant)
-                Text("XP", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black)
-            }
-            Column(Modifier.weight(1f)) {
-                Text("${tier?.optString("name") ?: "Season"} · $points XP", style = MaterialTheme.typography.titleMedium)
-                if (next > points) Text("${next - points} XP to ${tier?.optString("next_name")}",
-                    style = MaterialTheme.typography.bodySmall)
-            }
-            Text("+${xp.optInt("today_xp")} today", style = MaterialTheme.typography.labelLarge)
-        }
-    }
-    FilledTonalButton(model::openArena, Modifier.fillMaxWidth().heightIn(min = 54.dp), enabled = !model.busy) {
-        Text("Practice Arena", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-        Text("Train →")
-    }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        TextButton({ model.playerPage(PlayerTab.Ranks) }) { Text("Leaderboard") }
-        TextButton({ model.playerPage(PlayerTab.Badges) }) { Text("Badges") }
-        TextButton({ model.playerPage(PlayerTab.Profile) }) { Text("Profile") }
-        TextButton({ model.playerPage(PlayerTab.Store) }) { Text("Store") }
-    }
-    OutlinedButton({ model.journey() }, Modifier.fillMaxWidth(), enabled = !model.busy) {
-        Text("🏝️   My journey", Modifier.weight(1f))
-        Text("Explore →")
-    }
-    FilledTonalButton({ model.openRewards() }, Modifier.fillMaxWidth(), enabled = !model.busy) {
-        Text("🎁   Rewards", Modifier.weight(1f))
-        Text("Chests & cards →")
-    }
-    OutlinedButton({ model.loadWeekly() }, Modifier.fillMaxWidth(), enabled = !model.busy) {
-        Text("Weekly tests", Modifier.weight(1f))
-        Text("Tests & results →")
-    }
-    OutlinedButton({ model.playerPage(PlayerTab.Report) }, Modifier.fillMaxWidth(), enabled = !model.busy) {
-        Text("Monthly report", Modifier.weight(1f))
-        Text("My progress →")
+    Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        ModeTile(Modifier.weight(1f), "RANKS", "Leaderboard", "Beat your class",
+            Color(0xFFFFE0D6), Color(0xFF7A2610), !model.busy) { model.playerPage(PlayerTab.Ranks) }
+        ModeTile(Modifier.weight(1f), "STORE", "Avatar store", model.coins?.let { "🪙 $it to spend" } ?: "Looks & pets",
+            Color(0xFFFFF4C2), Color(0xFF5C4600), !model.busy) { model.playerPage(PlayerTab.Store) }
     }
     val league = home?.league
     if (league != null || rating != null) {
@@ -127,8 +92,8 @@ internal fun StudentGameHome(model: StagingModel) {
         if (streak == null) Text("Streak unavailable. Retrying automatically.")
         else Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text("${streak.optInt("current_streak")} day streak", style = MaterialTheme.typography.titleLarge)
-                Text("Best ${streak.optInt("best_streak")} days   ·   ${streak.optInt("shields")} shields")
+                Text("🔥 ${streak.optInt("current_streak")} day streak", style = MaterialTheme.typography.titleLarge)
+                Text("Best ${streak.optInt("best_streak")} days")
                 Text(when {
                     streak.optBoolean("active_today") -> "Today counts toward your streak"
                     home.tasks == null -> "Today’s progress is unavailable"

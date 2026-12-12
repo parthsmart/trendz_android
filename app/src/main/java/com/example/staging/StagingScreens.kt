@@ -62,12 +62,15 @@ internal fun StagingDuels(model: StagingModel = viewModel()) {
             }
         }
     }
-    Surface(Modifier.fillMaxSize()) {
+    val tab = currentGameTab(model.hubState())
+    Surface(Modifier.fillMaxSize()) { Column(Modifier.fillMaxSize()) {
         val scroll = rememberScrollState()
         LaunchedEffect(model.error, model.playerTab, model.trainingRun, model.arena, model.showRushSetup, model.mainRun, model.expedition, model.journeyResult) {
             scroll.scrollTo(0)
         }
-        Column(Modifier.safeDrawingPadding().imePadding().verticalScroll(scroll)
+        val insets = if (tab == null) WindowInsets.safeDrawing
+            else WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+        Column(Modifier.weight(1f).windowInsetsPadding(insets).imePadding().verticalScroll(scroll)
             .padding(horizontal = 20.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 MiniAbacusMark()
@@ -167,7 +170,8 @@ internal fun StagingDuels(model: StagingModel = viewModel()) {
                 }
             }
         }
-    }
+        if (tab != null) GameTabBar(tab, !model.busy, model::switchTab)
+    } }
 }
 
 @Composable

@@ -108,6 +108,7 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
             round = saved.getJSONObject("round")
         }
         loadInbox()
+        loadCoins()
         val row = inbox.firstOrNull { it.optString("id") == selected?.optString("id") }
         if (saved != null && row != null) {
             if (row.optBoolean("my_done")) complete(describe(row), row)
@@ -191,6 +192,42 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
         playerPage(null)
     }
 
+    /** Latest coin balance seen from the store or rewards; shown on the Play banner. */
+    internal var coins by mutableStateOf<Int?>(null)
+        private set
+
+    internal fun noteCoins(state: JSONObject?) {
+        state?.optJSONObject("coins")?.let { if (it.has("balance")) coins = it.optInt("balance") }
+        state?.let { if (it.has("balance") && !it.has("coins")) coins = it.optInt("balance") }
+    }
+
+    private suspend fun loadCoins() {
+        val state = runCatching { withContext(Dispatchers.IO) { service.shop("load", "") } }.getOrNull()
+        noteCoins(state)
+    }
+
+    /** Bottom-bar navigation between the five top-level places. */
+    internal fun switchTab(tab: GameTab) {
+        if (busy) return
+        error = ""
+        showInbox = false
+        mainHomework = null
+        arena = null
+        training = null
+        mainMenu = null
+        expedition = null
+        journeyResult = null
+        island = null
+        playerPage(null)
+        when (tab) {
+            GameTab.Play -> task { loadCoins() }
+            GameTab.Arena -> openArena()
+            GameTab.Journey -> journey()
+            GameTab.Rewards -> openRewards()
+            GameTab.Me -> playerPage(PlayerTab.Profile)
+        }
+    }
+
     internal fun playerPage(tab: PlayerTab?) {
         error = ""
         playerTab = tab
@@ -203,6 +240,7 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
 
     internal fun openRewards() = task {
         rewards = withContext(Dispatchers.IO) { service.shop("load", "") }
+        noteCoins(rewards)
         playerPage(PlayerTab.Rewards)
     }
 
@@ -213,6 +251,7 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
         reveal = withContext(Dispatchers.IO) { service.claimChest(kind, period) }
         rewards = null
         rewards = withContext(Dispatchers.IO) { service.shop("load", "") }
+        noteCoins(rewards)
     }
 
     internal fun dismissReward() { reveal = null }
@@ -222,7 +261,7 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
     }
 
     internal suspend fun shop(action: String, value: String = "") = requests.withLock {
-        withContext(Dispatchers.IO) { service.shop(action, value) }
+        withContext(Dispatchers.IO) { service.shop(action, value) }.also { noteCoins(it) }
     }
 
     internal suspend fun playerData(tab: PlayerTab, board: String, period: String) = requests.withLock {
@@ -660,6 +699,7 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
         journeyResult = null
         playerTab = null
         dashboard = null
+        coins = null
         arena = null
         if (arena?.isEmpty() == true) arena = null
         mainMenu = null
