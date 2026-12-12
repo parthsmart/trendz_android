@@ -31,7 +31,12 @@ internal fun RewardsScreen(model: StagingModel) {
     }
     model.reveal?.let { prize ->
         val scale = remember(prize) { Animatable(0.3f) }
-        LaunchedEffect(prize) { scale.animateTo(1f, spring(dampingRatio = 0.48f, stiffness = 160f)) }
+        val feel = rememberGameFeel()
+        LaunchedEffect(prize) {
+            if (!prize.optBoolean("already")) feel.play(Fx.Chest)
+            scale.animateTo(1f, spring(dampingRatio = 0.48f, stiffness = 160f))
+            if (!prize.optBoolean("already") && prize.rewardCoins() > 0) feel.play(Fx.Coin)
+        }
         AlertDialog(onDismissRequest = model::dismissReward,
             title = { Text(if (prize.optBoolean("already")) "Already collected" else "Chest opened!") },
             text = {

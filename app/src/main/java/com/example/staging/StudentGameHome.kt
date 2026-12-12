@@ -42,6 +42,7 @@ internal fun StudentGameHome(model: StagingModel) {
     val rating = model.lobby?.optJSONObject("rating")
     val turns = model.inbox.count { it.duelSection() == DuelSection.YOUR_TURN }
     var expanded by rememberSaveable { mutableStateOf(false) }
+    model.celebration?.let { CelebrationDialog(it, model::dismissCelebration) }
     HeroBanner(home, model.coins)
     if (home == null) LinearProgressIndicator(Modifier.fillMaxWidth())
     val count = model.notices.count { it.activeNotice() } + model.inbox.count { it.duelNotice() }
@@ -129,5 +130,16 @@ internal fun StudentGameHome(model: StagingModel) {
     }
     if (home != null && (home.xp == null || home.tasks == null)) Text("Some progress is unavailable. Retrying automatically.")
     if (home != null) HomeworkPanel(model, home.homework)
+    SoundToggle()
     TextButton(model::signOut, enabled = !model.busy) { Text("Sign out") }
+}
+
+@Composable
+private fun SoundToggle() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var on by remember { mutableStateOf(!GameSounds.muted(context)) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(if (on) "🔊  Game sounds" else "🔇  Game sounds", Modifier.weight(1f))
+        Switch(on, { on = it; GameSounds.setMuted(context, !it) })
+    }
 }

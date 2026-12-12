@@ -114,6 +114,13 @@ internal fun TrainingPlayer(model: StagingModel, run: TrainingRun) {
         }
     }
     val result = run.result
+    val feel = rememberGameFeel()
+    LaunchedEffect(result) {
+        if (result == null) return@LaunchedEffect
+        val good = if (flash) result.optBoolean("correct") || result.optInt("correct") == 1
+            else result.optInt("attempted") > 0 && result.optInt("correct") * 10 >= result.optInt("attempted") * 8
+        feel.play(if (good) Fx.Correct else Fx.Tap)
+    }
     when {
         result != null -> {
             Text(if (flash) {

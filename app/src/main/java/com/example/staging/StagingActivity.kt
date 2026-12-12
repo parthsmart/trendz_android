@@ -26,6 +26,7 @@ class StagingActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        GameSounds.warmUp(this)
         setContent { TrendzTrackerTheme { StagingDuels() } }
     }
 }
@@ -190,6 +191,17 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
         journeyResult = null
         island = null
         playerPage(null)
+    }
+
+    /** A level-up or streak moment waiting to be shown over the home screen. */
+    internal var celebration by mutableStateOf<Celebration?>(null)
+        private set
+
+    internal fun dismissCelebration() { celebration = null }
+
+    private fun showDashboard(next: StudentHome) {
+        celebration = celebrationFor(dashboard, next) ?: celebration
+        dashboard = next
     }
 
     /** Latest coin balance seen from the store or rewards; shown on the Play banner. */
@@ -373,7 +385,7 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
     internal fun submitPaper(item: Assignment) = task {
         require(item.paper)
         withContext(Dispatchers.IO) { service.creditHomework(item.credit()) }
-        dashboard = withContext(Dispatchers.IO) { service.studentHome() }
+        showDashboard(withContext(Dispatchers.IO) { service.studentHome() })
     }
 
     internal fun configureTraining(mode: PracticeMode) = task {
@@ -516,7 +528,7 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
         requests.withLock {
             if (account !== service || !watchDuels || social != null || showInbox) return
             val updated = withContext(Dispatchers.IO) { account.studentHome() }
-            dashboard = updated
+            showDashboard(updated)
             syncNotices()
         }
     }
@@ -700,6 +712,7 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
         playerTab = null
         dashboard = null
         coins = null
+        celebration = null
         arena = null
         if (arena?.isEmpty() == true) arena = null
         mainMenu = null

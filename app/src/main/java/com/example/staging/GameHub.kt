@@ -11,6 +11,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -101,7 +102,7 @@ internal fun HeroBanner(home: StudentHome?, coins: Int?, modifier: Modifier = Mo
             LinearProgressIndicator(progress = { shown }, modifier = Modifier.fillMaxWidth().height(10.dp).clip(CircleShape),
                 color = Color(0xFFFFD45C), trackColor = Color(0x33FFFFFF))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatPill("🪙", coins?.toString() ?: "–")
+                Box { StatPill("🪙", coins?.toString() ?: "–"); CoinGain(coins) }
                 StatPill("🔥", streak?.optInt("current_streak")?.toString() ?: "–")
                 if ((streak?.optInt("shields") ?: 0) > 0) StatPill("🛡️", streak!!.optInt("shields").toString())
                 if (xp != null) StatPill("⚡", "+${xp.optInt("today_xp")} today")
@@ -121,4 +122,69 @@ private fun StatPill(icon: String, value: String) {
         Spacer(Modifier.width(4.dp))
         Text(value, color = Color.White, fontWeight = FontWeight.SemiBold)
     }
+}
+
+internal data class Celebration(val icon: String, val title: String, val detail: String, val fx: Fx)
+
+/** Compares two home refreshes and picks the moment worth celebrating, if any. */
+internal fun celebrationFor(before: StudentHome?, after: StudentHome): Celebration? {
+    if (before == null) return null
+    val oldTier = before.xp?.optJSONObject("tier")?.optString("name").orEmpty()
+    val newTier = after.xp?.optJSONObject("tier")?.optString("name").orEmpty()
+    val oldFloor = before.xp?.optJSONObject("tier")?.optInt("floor") ?: 0
+    val newFloor = after.xp?.optJSONObject("tier")?.optInt("floor") ?: 0
+    if (oldTier.isNotBlank() && newTier.isNotBlank() && newTier != oldTier && newFloor > oldFloor)
+        return Celebration("🏅", "Level up!", "You reached $newTier. A tier chest may be waiting in Rewards.", Fx.LevelUp)
+    val oldStreak = before.streak?.optInt("current_streak") ?: return null
+    val newStreak = after.streak?.optInt("current_streak") ?: return null
+    if (newStreak > oldStreak && newStreak > 0) {
+        val milestone = newStreak in setOf(3, 7, 14, 30, 50, 100, 200, 365)
+        return Celebration("🔥", if (milestone) "$newStreak-day streak!" else "Streak +1",
+            if (milestone) "Amazing! You've practised $newStreak days in a row." else "Today counts. Come back tomorrow to keep it going.",
+            if (milestone) Fx.LevelUp else Fx.Coin)
+    }
+    return null
+}
+
+@Composable
+internal fun CelebrationDialog(moment: Celebration, dismiss: () -> Unit) {
+    val feel = rememberGameFeel()
+    val pop = remember(moment) { androidx.compose.animation.core.Animatable(0.2f) }
+    LaunchedEffect(moment) {
+        feel.play(moment.fx)
+        pop.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.4f, stiffness = 180f))
+    }
+    AlertDialog(onDismissRequest = dismiss, confirmButton = { Button(dismiss) { Text("Awesome!") } },
+        title = { Text(moment.title, fontWeight = FontWeight.Black) },
+        text = {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(moment.icon, Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value },
+                    style = MaterialTheme.typography.displayLarge)
+                com.example.ui.components.WinCelebrationBurst(Modifier.fillMaxWidth().height(40.dp))
+                Text(moment.detail)
+            }
+        })
+}
+
+/** "+12 🪙" that floats up from the coin pill whenever the balance grows. */
+@Composable
+internal fun CoinGain(coins: Int?) {
+    val feel = rememberGameFeel()
+    val last = remember { arrayOf(coins) }
+    var gain by remember { mutableIntStateOf(0) }
+    val rise = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(coins) {
+        val before = last[0]
+        last[0] = coins
+        if (before != null && coins != null && coins > before) {
+            gain = coins - before
+            feel.play(Fx.Coin)
+            rise.snapTo(0f)
+            rise.animateTo(1f, tween(1100))
+            gain = 0
+        }
+    }
+    if (gain > 0) Text("+$gain 🪙", Modifier.graphicsLayer { translationY = -60f * rise.value; alpha = 1f - rise.value },
+        color = Color(0xFFFFD45C), fontWeight = FontWeight.Black, style = MaterialTheme.typography.titleMedium)
 }

@@ -105,7 +105,11 @@ internal fun StagingDuels(model: StagingModel = viewModel()) {
                     Text(model.result.substringBefore('\n'), style = MaterialTheme.typography.headlineMedium)
                     if (row != null && row.optBoolean("my_done")) {
                         FormatChip(row.getString("category_name"))
-                        if (row.optString("result") == "won") WinCelebrationBurst(Modifier.fillMaxWidth().height(48.dp))
+                        if (row.optString("result") == "won") {
+                            val feel = rememberGameFeel()
+                            LaunchedEffect(row.optString("id")) { feel.play(Fx.Win) }
+                            WinCelebrationBurst(Modifier.fillMaxWidth().height(48.dp))
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             PlayerScore(row, "my", "You", Modifier.weight(1f))
                             if (row.optBoolean("other_done"))

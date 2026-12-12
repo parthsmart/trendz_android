@@ -30,6 +30,11 @@ internal class RushSprint(val session: JSONObject, created: Long) {
         private set
     var score by mutableIntStateOf(0)
         private set
+    /** Correct answers in a row; a wrong answer or a skip resets it. */
+    var combo by mutableIntStateOf(0)
+        private set
+    var bestCombo by mutableIntStateOf(0)
+        private set
     var result by mutableStateOf<JSONObject?>(null)
     var ended by mutableStateOf(false)
 
@@ -38,6 +43,8 @@ internal class RushSprint(val session: JSONObject, created: Long) {
         input = value
         if (value.toIntOrNull() == questions.getJSONObject(index).getInt("answer")) {
             score++
+            combo++
+            if (combo > bestCombo) bestCombo = combo
             advance(false, now)
         }
     }
@@ -45,11 +52,12 @@ internal class RushSprint(val session: JSONObject, created: Long) {
     fun advance(skip: Boolean, now: Long) {
         if (ended || struckOut || now !in start until end || index >= questions.length()) return
         val entry = JSONObject().put("i", index)
-        if (skip) entry.put("skip", true)
+        if (skip) { entry.put("skip", true); combo = 0 }
         else if (input.toIntOrNull() != null) entry.put("a", input)
         else return
         if (!skip && input.toInt() != questions.getJSONObject(index).getInt("answer")) {
             wrong++
+            combo = 0
             if (struckOut) usedSeconds = ((now - start) / 1000.0).coerceIn(0.1, duration.toDouble())
         }
         answers.put(entry)
@@ -78,6 +86,10 @@ internal fun RushScreen(model: StagingModel, run: RushSprint) {
             delay(100)
         }
     }
+    val feel = rememberGameFeel()
+    FxOnIncrease(run.score, Fx.Correct, feel)
+    FxOnIncrease(run.wrong, Fx.Wrong, feel)
+    FxOnIncrease(if (result?.optBoolean("personal_best") == true) 1 else 0, Fx.LevelUp, feel)
     Text(if (run.survival) "Rush · Survival" else "Rush · Classic", style = MaterialTheme.typography.headlineSmall)
     Text("${mixLabels[run.session.optString("mix", "add_sub")]} · ${run.duration / 60} min")
     if (run.survival) Text(if (run.struckOut) "Three strikes · Round over" else "${3 - run.wrong} lives left · Skips are free")
@@ -85,7 +97,8 @@ internal fun RushScreen(model: StagingModel, run: RushSprint) {
         result != null -> {
             Text("${result.getInt("score")} correct", style = MaterialTheme.typography.headlineLarge)
             Text("${result.optInt("wrong")} wrong · ${result.optInt("skipped")} skipped")
-            if (result.optBoolean("personal_best")) Text("New personal best!")
+            if (result.optBoolean("personal_best")) Text("🏆 New personal best!", style = MaterialTheme.typography.titleLarge)
+            if (run.bestCombo >= 3) Text("Best combo: 🔥 ×${run.bestCombo}")
             Button(model::leaveRush) { Text("Back to Home") }
         }
         run.ended -> if (model.busy) Text("Saving score…") else {
@@ -98,6 +111,7 @@ internal fun RushScreen(model: StagingModel, run: RushSprint) {
         }
         !run.struckOut && now < run.end && run.index < run.questions.length() -> {
             Text("${(run.end - now + 999) / 1000}s left  ·  ${run.score} correct")
+            ComboMeter(run.combo)
             LinearProgressIndicator(progress = { (run.end - now) / (run.duration * 1000f) }, modifier = Modifier.fillMaxWidth())
             Text(run.questions.getJSONObject(run.index).getString("text"), style = MaterialTheme.typography.displayMedium)
             Text(run.input.ifBlank { "Your answer" }, style = MaterialTheme.typography.headlineMedium)
