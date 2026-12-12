@@ -8,6 +8,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -94,8 +96,9 @@ internal fun ComboMeter(combo: Int) {
             bump.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.35f, stiffness = 500f))
         }
     }
-    androidx.compose.animation.AnimatedVisibility(combo >= 3) {
-        androidx.compose.material3.Text(comboLabel(combo),
+    // Always takes the same height, so the keypad never jumps when the meter appears.
+    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.height(36.dp), contentAlignment = androidx.compose.ui.Alignment.CenterStart) {
+        if (combo >= 3) androidx.compose.material3.Text(comboLabel(combo),
             androidx.compose.ui.Modifier.graphicsLayer { scaleX = scale * bump.value; scaleY = scale * bump.value },
             style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
             color = androidx.compose.ui.graphics.Color(0xFFE8590C),
