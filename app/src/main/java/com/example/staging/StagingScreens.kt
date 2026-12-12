@@ -72,7 +72,7 @@ internal fun StagingDuels(model: StagingModel = viewModel()) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 MiniAbacusMark()
                 Text("Trendz Tracker", style = MaterialTheme.typography.titleLarge)
-                FormatChip("Staging")
+                if (Backend.label.isNotBlank()) FormatChip(Backend.label)
                 if (model.watchDuels && model.result.isBlank() && model.social == null) {
                     Spacer(Modifier.weight(1f))
                     TextButton(model::openFriends, enabled = !model.busy) { Text("Friends") }

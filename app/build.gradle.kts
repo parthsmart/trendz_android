@@ -20,6 +20,11 @@ android {
     versionName = "1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+    // Live backend: the hosted website and the production Supabase project.
+    buildConfigField("String", "API_BASE", "\"https://www.trendzabacus.com\"")
+    buildConfigField("String", "SUPABASE_URL", "\"https://kgzivhavpsvitwrscrrj.supabase.co\"")
+    buildConfigField("String", "ENV_LABEL", "\"\"")
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
@@ -53,6 +58,10 @@ android {
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       signingConfig = signingConfigs.getByName("debugConfig")
+      // Debug and staging use staging Supabase through the website's local dev server (adb reverse).
+      buildConfigField("String", "API_BASE", "\"http://127.0.0.1:3107\"")
+      buildConfigField("String", "SUPABASE_URL", "\"https://xhgzbbkvwojwfbexvcmh.supabase.co\"")
+      buildConfigField("String", "ENV_LABEL", "\"Staging\"")
     }
     create("staging") {
       initWith(getByName("debug"))
@@ -144,7 +153,7 @@ dependencies {
   // implementation(libs.retrofit)
   testImplementation(libs.androidx.compose.ui.test.junit4)
   "stagingImplementation"(libs.androidx.compose.ui.test.manifest)
-  "stagingImplementation"("com.squareup.okhttp3:okhttp:4.12.0")
+  implementation("com.squareup.okhttp3:okhttp:4.12.0")
   testImplementation(libs.androidx.core)
   testImplementation(libs.androidx.junit)
   testImplementation(libs.junit)

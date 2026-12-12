@@ -9,8 +9,8 @@ import org.json.JSONObject
 internal class DuelService(private val saveRefresh: (String) -> Unit) {
     var studentId = ""
         private set
-    private val api = "http://127.0.0.1:3107"
-    private val project = "https://xhgzbbkvwojwfbexvcmh.supabase.co"
+    private val api = Backend.api
+    private val project = Backend.project
     private var publicKey = ""
     @Volatile var raceStyle = RaceStyle()
         private set
@@ -57,7 +57,7 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
 
     private fun configure() {
         val config = JSONObject(request("$api/api/config"))
-        require(config.getString("supabaseUrl").trimEnd('/') == project) { "This preview must use the Trendz staging project." }
+        require(config.getString("supabaseUrl").trimEnd('/') == project) { "This app is set up for a different Trendz server. Please update the app." }
         publicKey = config.getString("supabaseAnonKey")
     }
 

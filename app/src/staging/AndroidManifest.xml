@@ -1,13 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
-    <uses-permission android:name="android.permission.INTERNET" />
-    <queries><intent><action android:name="android.intent.action.TTS_SERVICE" /></intent></queries>
-    <application android:networkSecurityConfig="@xml/staging_network">
-        <activity android:name=".MainActivity" tools:node="remove" />
-        <activity android:name=".staging.StagingActivity" android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
-    </application>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Staging talks to the website's local dev server through adb reverse (127.0.0.1). -->
+    <application android:networkSecurityConfig="@xml/staging_network" />
 </manifest>

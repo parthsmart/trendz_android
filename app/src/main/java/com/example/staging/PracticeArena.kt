@@ -72,11 +72,11 @@ internal fun PracticeArena(model: StagingModel) {
     TextButton(model::openArena, enabled = !model.busy) { Text("Refresh access") }
 }
 
-private const val origin = "http://127.0.0.1:3107"
-private const val storageKey = "sb-xhgzbbkvwojwfbexvcmh-auth-token"
+private val origin = Backend.api
+private val storageKey = Backend.storageKey
 
 internal fun permittedPracticePage(uri: Uri, mode: PracticeMode): Boolean {
-    if (uri.scheme != "http" || uri.encodedAuthority != "127.0.0.1:3107") return false
+    if (!sameOrigin(uri.scheme, uri.encodedAuthority, origin)) return false
     val path = uri.encodedPath
     return path == "/pages/${mode.page}.html" || when (mode) {
         PracticeMode.Basics -> path == "/pages/basics-practice.html"
