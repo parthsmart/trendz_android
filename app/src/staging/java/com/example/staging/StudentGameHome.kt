@@ -43,6 +43,12 @@ internal fun StudentGameHome(model: StagingModel) {
     val turns = model.inbox.count { it.duelSection() == DuelSection.YOUR_TURN }
     var expanded by rememberSaveable { mutableStateOf(false) }
     if (home == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+    val count = model.notices.count { it.activeNotice() } + model.inbox.count { it.duelNotice() }
+    OutlinedButton(model::openNotices, Modifier.fillMaxWidth(), enabled = !model.busy) {
+        Text("🔔   Notifications", Modifier.weight(1f))
+        if (count > 0) Badge { Text(if (count > 99) "99+" else count.toString()) }
+        else Text("Open →")
+    }
     LiveLobby(model)
     Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         ModeTile(Modifier.weight(1f), "DUELS", "Play later",

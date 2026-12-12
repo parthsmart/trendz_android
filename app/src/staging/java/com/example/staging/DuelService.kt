@@ -120,6 +120,47 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
     fun monthlyReport(month: String?) = JSONObject(authorized("$project/rest/v1/rpc/student_month_report",
         JSONObject().put("p_student", studentId).put("p_month", month ?: JSONObject.NULL)))
 
+    fun notices(): List<JSONObject> {
+        val feed = JSONArray(authorized("$project/rest/v1/rpc/my_notifications", JSONObject())).records()
+        val fields = "id,title,body,needs_attention,attention_reason,linked_type,linked_id,read_at,created_at"
+        val messages = JSONArray(authorized("$project/rest/v1/student_messages?select=$fields&student_id=eq.$studentId&dismissed_at=is.null&order=created_at.desc", null)).records()
+        return mergeNotices(feed, messages)
+    }
+
+    fun acknowledge(row: JSONObject) {
+        if (row.isMessage()) {
+            val reply = authorized("$project/rest/v1/rpc/mark_student_message_read",
+                JSONObject().put("p_msg_id", row.getString("ref").removePrefix("msg:")))
+            check(reply.trim() == "true") { "Couldn’t mark this message as read. Refresh and try again." }
+        } else {
+            authorized("$project/rest/v1/rpc/dismiss_notification", JSONObject().put("p_ref", row.getString("ref")))
+        }
+    }
+
+    fun linkedScore(row: JSONObject): String {
+        val id = row.getString("linked_id")
+        require(id.matches(Regex("[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")))
+        if (row.field("linked_type") == "weekly_test") {
+            val test = weeklyList().firstOrNull { it.field("id") == id } ?: error("Test unavailable")
+            val scores = test.optJSONArray("scores")?.records().orEmpty()
+            return (listOf(test.field("title"), test.field("test_date") + " · " + test.field("state")) +
+                scores.map { it.field("category") + " · " + weeklyScore(it) }).joinToString("\n")
+        }
+        if (row.field("linked_type") == "score") {
+            for ((table, fields) in listOf("results" to "correct,total,entry_date,categories(name)",
+                "activity_results" to "correct,total,activity_name,created_at")) {
+                val score = JSONArray(authorized("$project/rest/v1/$table?select=$fields&id=eq.$id&student_id=eq.$studentId", null))
+                    .optJSONObject(0) ?: continue
+                val label = score.optJSONObject("categories")?.field("name") ?: score.field("activity_name")
+                return label + "\n" + weeklyScore(score)
+            }
+        }
+        val attempt = mainRound(JSONObject().put("action","read").put("attempt_id",id)).getJSONObject("attempt")
+        require(attempt.field("id") == id && attempt.field("status") == "submitted")
+        val score = attempt.getJSONObject("score")
+        return "Main Round · ${score.field("marks")} / ${score.field("max_marks")} marks"
+    }
+
     fun weeklyList() = JSONArray(authorized("$project/rest/v1/rpc/my_weekly_tests", JSONObject())).records()
     fun weeklyHistory(id: String) = JSONObject(authorized("$project/rest/v1/rpc/my_weekly_test_practice",
         JSONObject().put("p_test", id)))

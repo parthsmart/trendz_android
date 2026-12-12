@@ -440,12 +440,45 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
         error = ""
     }
 
+    internal var notices by mutableStateOf(emptyList<JSONObject>())
+        private set
+    internal var noticeError by mutableStateOf(false)
+        private set
+    internal var linkedDetail by mutableStateOf<String?>(null)
+    private suspend fun syncNotices() {
+        try {
+            notices = withContext(Dispatchers.IO) { service.notices() }
+            noticeError = false
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { noticeError = true }
+    }
+
+    internal fun openNotices() = task {
+        linkedDetail = null
+        playerPage(PlayerTab.Notices)
+        syncNotices()
+    }
+
+    internal fun acknowledge(row: JSONObject) = task {
+        withContext(Dispatchers.IO) { service.acknowledge(row) }
+        notices = notices.mapNotNull {
+            if (it !== row) it else if (row.isMessage()) JSONObject(row.toString()).put("read_at", "read") else null
+        }
+    }
+
+    internal fun showLinked(row: JSONObject) = task {
+        linkedDetail = try { withContext(Dispatchers.IO) { service.linkedScore(row) } }
+        catch (e: CancellationException) { throw e }
+        catch (_: Exception) { "Couldn’t open this record. Refresh the inbox and try again." }
+    }
+
     internal suspend fun refreshDashboard() {
         val account = service
         requests.withLock {
             if (account !== service || !watchDuels || social != null || showInbox) return
             val updated = withContext(Dispatchers.IO) { account.studentHome() }
             dashboard = updated
+            syncNotices()
         }
     }
     var lobby by mutableStateOf<JSONObject?>(null)
@@ -615,6 +648,9 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
 
     fun home() = task { challengeOptions = null; sentMessage = ""; selected = null; resultRow = null; result = ""; loadInbox() }
     fun signOut() = task {
+        notices = emptyList()
+        noticeError = false
+        linkedDetail = null
         tests = emptyList()
         weeklyHistory = null
         rewards = null

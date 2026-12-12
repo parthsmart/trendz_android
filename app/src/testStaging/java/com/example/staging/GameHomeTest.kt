@@ -10,6 +10,24 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class GameHomeTest {
+    @Test fun messageLinksSurviveMergingWithoutDoubleCounting() {
+        val announcement = JSONObject("""{"ref":"ann:a","kind":"announcement"}""")
+        val copy = JSONObject("""{"ref":"msg:m","kind":"private_message"}""")
+        val message = JSONObject("""{"id":"m","linked_type":"score","linked_id":"r","needs_attention":true}""")
+        val rows = mergeNotices(listOf(announcement,copy), listOf(message))
+        assertEquals(2, rows.size)
+        assertEquals("r", rows.first().field("linked_id"))
+        assertEquals(2, rows.count { it.activeNotice() })
+        rows.first().put("read_at", "read")
+        assertEquals(1, rows.count { it.activeNotice() })
+    }
+
+    @Test fun onlyIncomingUnstartedDuelsNotify() {
+        val duel = JSONObject("""{"id":"1","status":"open","role":"opponent"}""")
+        assertEquals(true, duel.duelNotice())
+        assertEquals(false, duel.put("my_started",true).duelNotice())
+        assertEquals(false, duel.put("my_started",false).put("role","challenger").duelNotice())
+    }
     @Test fun monthNavigationCrossesYearsInIndia() {
         assertEquals("2025-12-01", reportMonth("2026-01-01", -1))
         assertEquals("2027-01-01", reportMonth("2026-12-01", 1))
