@@ -68,8 +68,20 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
 
     fun login(id: String, password: String) {
         configure()
-        val email = id.trim().lowercase().let { if ('@' in it) it else "$it@trendz.local" }
-        authenticate("password", JSONObject().put("email", email).put("password", password))
+        authenticate("password", JSONObject().put("email", loginEmail(id)).put("password", password))
+    }
+
+    // Login IDs changed to BAR_01 style, but sign-in emails did not. The database maps an
+    // old or new ID to the right email; if that lookup fails, fall back to the typed ID.
+    private fun loginEmail(id: String): String {
+        val typed = id.trim()
+        val fallback = fallbackLoginEmail(typed)
+        if ('@' in typed) return fallback
+        val mapped = runCatching {
+            request("$project/rest/v1/rpc/login_email_for", JSONObject().put("p_login", typed),
+                mapOf("apikey" to publicKey, "Authorization" to "Bearer $publicKey"))
+        }.getOrNull()
+        return mappedLoginEmail(mapped) ?: fallback
     }
 
     private fun authorized(url: String, body: JSONObject?): String {
@@ -376,4 +388,15 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
     fun submit(id: String, answers: List<String>, seconds: Int) = JSONObject(authorized("$api/api/drill",
         JSONObject().put("action", "submit").put("session_id", id)
             .put("answers", JSONArray(answers)).put("duration_seconds", seconds)))
+}
+
+internal fun fallbackLoginEmail(typed: String): String =
+    typed.trim().lowercase().let { if ('@' in it) it else "$it@trendz.local" }
+
+/** Reads login_email_for's JSON string reply; only accepts a @trendz.local address. */
+internal fun mappedLoginEmail(raw: String?): String? {
+    val text = raw?.trim().orEmpty()
+    if (text.length < 2 || !text.startsWith('"')) return null
+    val email = runCatching { org.json.JSONArray("[$text]").getString(0) }.getOrNull()?.lowercase() ?: return null
+    return email.takeIf { it.endsWith("@trendz.local") && it.length > "@trendz.local".length }
 }
