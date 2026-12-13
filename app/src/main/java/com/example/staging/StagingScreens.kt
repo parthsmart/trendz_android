@@ -33,6 +33,10 @@ internal fun StagingDuels(model: StagingModel = viewModel()) {
         PracticeRoom(mode, session, model::closePractice, model.mainHomework)
         return
     }
+    model.site?.let { visit ->
+        SiteRoom(visit, model::closeSite)
+        return
+    }
     val owner = LocalLifecycleOwner.current
     if (model.watchDuels && model.result.isBlank()) {
         if (!model.showInbox && model.social == null) {

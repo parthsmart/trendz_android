@@ -192,6 +192,16 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
     fun practiceSession(mode: PracticeMode): JSONObject {
         configure()
         require(mode in practiceModes(practiceAccess())) { "Practice access changed. Reopen the Arena." }
+        return webSession()
+    }
+
+    /** A website session for pages the app shows in a WebView (live room, calling rounds and so on). */
+    fun siteSession(): JSONObject {
+        configure()
+        return webSession()
+    }
+
+    private fun webSession(): JSONObject {
         val user = JSONObject(request("$project/auth/v1/user", null,
             mapOf("Authorization" to "Bearer $token", "apikey" to publicKey)))
         require(user.getString("id") == studentId)
@@ -277,8 +287,31 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
             PlayerTab.League -> JSONObject(authorized(rpc + "league_board", JSONObject()))
             else -> JSONObject(authorized(rpc + "my_profile", JSONObject().put("p_student", studentId)))
                 .also { require(it.getJSONObject("profile").getString("id") == studentId) }
+                .put("fees_on", featureAllowed("fees"))
         }
     }
+
+    /** The student's own details (same fields as the website's Account page) and practice access. */
+    fun account(): JSONObject {
+        val rows = JSONArray(authorized("$project/rest/v1/profiles?id=eq.$studentId" +
+            "&select=id,full_name,student_code,level,active,leaderboard_visible,created_at", null))
+        val profile = rows.optJSONObject(0) ?: error("Your account details didn’t load. Try again.")
+        require(profile.getString("id") == studentId)
+        val access = runCatching { practiceAccess() }.getOrNull()
+        return JSONObject().put("profile", profile).put("access", access ?: JSONObject.NULL)
+    }
+
+    /** Fee settings for payers and this student's own payment claims. */
+    fun fees(): JSONObject {
+        val rpc = "$project/rest/v1/rpc/"
+        val raw = authorized(rpc + "fee_public_settings", JSONObject()).trim()
+        val settings = if (raw.startsWith("[")) JSONArray(raw).optJSONObject(0) else JSONObject(raw)
+        return JSONObject().put("settings", settings ?: JSONObject())
+            .put("claims", JSONArray(authorized(rpc + "fee_my_claims", JSONObject())))
+    }
+
+    fun liveClasses() = JSONArray(authorized("$project/rest/v1/rpc/get_eligible_live_classes_for_student",
+        JSONObject().put("p_student_id", studentId))).records()
 
     /** The student's XP and coins right now. */
     fun totals(): Totals {

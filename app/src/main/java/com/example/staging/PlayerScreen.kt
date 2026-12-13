@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 
-internal enum class PlayerTab { Ranks, League, Badges, Profile, Store, Journey, Rewards, Weekly, Report, Notices }
+internal enum class PlayerTab { Ranks, League, Badges, Profile, Store, Journey, Rewards, Weekly, Report, Notices, Account, Fees, Classes }
 
 internal fun rankText(rank: Int, size: Int, level: String?): String {
     if (rank <= 0) return "Unranked"
@@ -66,6 +66,18 @@ internal fun PlayerScreen(model: StagingModel, tab: PlayerTab) {
         StoreScreen(model)
         return
     }
+    if (tab == PlayerTab.Account) {
+        AccountScreen(model)
+        return
+    }
+    if (tab == PlayerTab.Fees) {
+        FeesScreen(model)
+        return
+    }
+    if (tab == PlayerTab.Classes) {
+        ClassesScreen(model)
+        return
+    }
     BackHandler { model.playerPage(null) }
     var board by rememberSaveable { mutableStateOf("xp") }
     var period by rememberSaveable { mutableStateOf("week") }
@@ -91,7 +103,10 @@ internal fun PlayerScreen(model: StagingModel, tab: PlayerTab) {
         failed -> GameEmpty("This page didn’t load", "Tap refresh to try again.")
         current == null -> GameLoading()
         tab == PlayerTab.Badges -> BadgeWall(current)
-        tab == PlayerTab.Profile -> PersonalProfile(current)
+        tab == PlayerTab.Profile -> {
+            PersonalProfile(current)
+            MoreForMe(model, current.optBoolean("fees_on"))
+        }
         else -> Standings(current, tab == PlayerTab.League, model.dashboard?.level, board)
     }
 }

@@ -293,6 +293,20 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
         withContext(Dispatchers.IO) { service.shop(action, value) }.also { noteCoins(it) }
     }
 
+    internal suspend fun account() = requests.withLock { withContext(Dispatchers.IO) { service.account() } }
+    internal suspend fun fees() = requests.withLock { withContext(Dispatchers.IO) { service.fees() } }
+    internal suspend fun liveClasses() = requests.withLock { withContext(Dispatchers.IO) { service.liveClasses() } }
+
+    /** A website page shown inside the app with this student's session (live class room and so on). */
+    internal var site by mutableStateOf<SiteVisit?>(null)
+        private set
+
+    internal fun openSite(title: String, path: String) = task {
+        site = SiteVisit(title, path, withContext(Dispatchers.IO) { service.siteSession() })
+    }
+
+    internal fun closeSite() { site = null }
+
     internal suspend fun playerData(tab: PlayerTab, board: String, period: String) = requests.withLock {
         withContext(Dispatchers.IO) { service.playerData(tab, board, period) }
     }
@@ -790,6 +804,7 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
         expedition = null
         journeyResult = null
         playerTab = null
+        site = null
         dashboard = null
         coins = null
         celebration = null
