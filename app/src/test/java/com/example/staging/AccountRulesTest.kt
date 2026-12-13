@@ -78,6 +78,10 @@ class AccountRulesTest {
         assertTrue(permittedSitePage(Uri.parse("$base/pages/live-room.html?classId=1"), "/pages/live-room.html?classId=1"))
         assertFalse(permittedSitePage(Uri.parse("$base/pages/student.html"), "/pages/live-room.html?classId=1"))
         assertFalse(permittedSitePage(Uri.parse("https://example.com/pages/live-room.html"), "/pages/live-room.html"))
+        assertTrue(permittedSitePage(Uri.parse("$base/pages/arena.html#classes"), "/pages/arena.html#classes"))
+        assertTrue(permittedSitePage(Uri.parse("$base/pages/resources.html"), "/pages/progress.html", alsoAllowed("/pages/progress.html")))
+        assertTrue(asksBeforeLeaving("/pages/oral-rounds.html"))
+        assertFalse(asksBeforeLeaving("/pages/progress.html"))
     }
 }
 

@@ -74,23 +74,67 @@ internal class TtsBridge(context: android.content.Context, private val view: Web
 }
 
 /** The page itself, and pages on the same site with the same path, stay inside; anything else asks to leave. */
-internal fun permittedSitePage(uri: Uri, path: String): Boolean =
-    sameOrigin(uri.scheme, uri.encodedAuthority, Backend.api) && uri.encodedPath == path.substringBefore('?')
+internal fun permittedSitePage(uri: Uri, path: String, also: Set<String> = emptySet()): Boolean =
+    sameOrigin(uri.scheme, uri.encodedAuthority, Backend.api) && (uri.encodedPath == path.substringBefore('?').substringBefore('#') || uri.encodedPath in also)
+
+/** Pages the student may also reach from [path] without leaving the app. */
+internal fun alsoAllowed(path: String): Set<String> = when (path.substringBefore('?').substringBefore('#')) {
+    "/pages/progress.html" -> setOf("/pages/resources.html", "/pages/skills.html")
+    "/pages/skills.html" -> setOf("/pages/progress.html")
+    else -> emptySet()
+}
+
+/** Games and class rooms ask before leaving; pages that only show information close straight away. */
+internal fun asksBeforeLeaving(path: String) = path.substringBefore('?').substringBefore('#') in
+    setOf("/pages/oral-rounds.html", "/pages/simple.html", "/pages/live-room.html", "/pages/live-duel.html")
+
+/** Dark status-bar icons while a light website page fills the screen. */
+@Composable
+internal fun LightStatusBar() {
+    val view = androidx.compose.ui.platform.LocalView.current
+    DisposableEffect(view) {
+        val window = (view.context as? android.app.Activity)?.window
+        val bars = window?.let { androidx.core.view.WindowCompat.getInsetsController(it, view) }
+        val before = bars?.isAppearanceLightStatusBars
+        bars?.isAppearanceLightStatusBars = true
+        onDispose { if (before != null) bars.isAppearanceLightStatusBars = before }
+    }
+}
 
 @Suppress("SetJavaScriptEnabled")
 @Composable
 internal fun SiteRoom(visit: SiteVisit, exit: () -> Unit) {
     var confirm by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
-    BackHandler { confirm = true }
+    var progress by remember { mutableIntStateOf(0) }
+    var attempt by remember { mutableIntStateOf(0) }
+    var slow by remember(attempt) { mutableStateOf(false) }
+    val ask = asksBeforeLeaving(visit.path)
+    val also = remember(visit.path) { alsoAllowed(visit.path) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    fun leave() { if (ask) confirm = true else exit() }
+    BackHandler { leave() }
+    LightStatusBar()
+    // The website session stays in the WebView's storage only while the page is open.
+    DisposableEffect(Unit) { onDispose { WebStorage.getInstance().deleteOrigin(Backend.api) } }
+    LaunchedEffect(attempt) { kotlinx.coroutines.delay(15_000); if (progress < 100) slow = true }
     GameTheme {
         if (confirm) GameConfirm("Leave ${visit.title}?", "You can open it again any time.", "Leave", "Stay", exit, { confirm = false })
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.safeDrawingPadding().imePadding()) {
-                Box(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) { GameTitleBar(visit.title, { confirm = true }) }
+                Box(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) { GameTitleBar(visit.title, { leave() }) }
+                if (!failed && progress < 100) LinearProgressIndicator({ progress / 100f }, Modifier.fillMaxWidth().height(3.dp), color = Play.Sea)
+                if (!failed && slow && progress < 100) Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                    GamePanel(tone = Tone.Sand) {
+                        Text("This is taking a while.")
+                        GameButton({ progress = 0; attempt++ }, tone = Tone.Leaf) { Text("Try again") }
+                    }
+                }
                 if (failed) Box(Modifier.padding(16.dp)) {
-                    GameEmpty("This page didn’t open", "Check your internet, then go back and try again.") { GameButton(exit) { Text("Go back") } }
-                } else AndroidView(modifier = Modifier.fillMaxWidth().weight(1f), factory = { context ->
+                    GameEmpty("This page didn’t open", "Check your internet, then try again.") {
+                        GameButton({ failed = false; progress = 0; attempt++ }, tone = Tone.Leaf) { Text("Try again") }
+                    }
+                } else key(attempt) { AndroidView(modifier = Modifier.fillMaxWidth().weight(1f), factory = { context ->
                     WebView(context).apply {
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
@@ -103,6 +147,7 @@ internal fun SiteRoom(visit: SiteVisit, exit: () -> Unit) {
                         webChromeClient = object : WebChromeClient() {
                             // The app asks for no camera or microphone, so students watch and listen.
                             override fun onPermissionRequest(request: PermissionRequest) = request.deny()
+                            override fun onProgressChanged(view: WebView, newProgress: Int) { progress = newProgress }
                         }
                         val voice = if (visit.speaks) TtsBridge(context, this).also {
                             addJavascriptInterface(it, "AndroidTts")
@@ -121,8 +166,15 @@ internal fun SiteRoom(visit: SiteVisit, exit: () -> Unit) {
                                 view.evaluateJavascript(EMBED_STYLE, null)
                             }
                             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                                if (!request.isForMainFrame || permittedSitePage(request.url, visit.path)) return false
-                                if (request.url.path == "/index.html") failed = true else confirm = true
+                                if (!request.isForMainFrame || permittedSitePage(request.url, visit.path, also)) return false
+                                val url = request.url
+                                when {
+                                    url.path == "/index.html" -> failed = true
+                                    // Lecture videos and files live on other sites: open them in the phone's browser or player.
+                                    url.scheme == "https" && !sameOrigin(url.scheme, url.encodedAuthority, Backend.api) ->
+                                        runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, url)) }
+                                    else -> leave()
+                                }
                                 return true
                             }
                             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
@@ -143,8 +195,7 @@ internal fun SiteRoom(visit: SiteVisit, exit: () -> Unit) {
                     (view.tag as? TtsBridge)?.shutdown()
                     view.stopLoading()
                     view.destroy()
-                    WebStorage.getInstance().deleteOrigin(Backend.api)
-                })
+                }) }
             }
         }
     }

@@ -42,6 +42,8 @@ internal fun MainRoundScreen(model: StagingModel, menu: MainMenu) {
     }
     if (group.isNotBlank()) GameTag(group)
     menu.pendingId?.let { id ->
+        // While the round is still opening, say so; only offer the retry once that attempt has ended.
+        if (model.busy) { GameLoading("Opening your round…"); return }
         GamePanel { Text("Your round was created but didn’t open.", style = MaterialTheme.typography.titleMedium) }
         GameButton({ model.beginMain(null, id) }, Modifier.fillMaxWidth(), enabled = !model.busy, big = true) { Text("Retry opening round") }
         GameLink("Refresh attempts", model::openMain, enabled = !model.busy)

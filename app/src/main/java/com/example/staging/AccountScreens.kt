@@ -161,7 +161,7 @@ internal fun accessRows(settings: JSONObject?): List<AccessRow> {
     val modules = memoriad.count("modules")
     return listOf(
         area("Basics", "basics", "categories", "category", "categories", "All categories"),
-        AccessRow("Flash Anzan", if (flash) "full" else "none", if (flash) "Open" else "Not open yet"),
+        AccessRow("Flash Anzan", if (flash) "full" else "none", if (flash) "Every speed your level allows" else "Not open yet"),
         area("Elements", "elements", "drills", "drill", "drills", "All drills"),
         when {
             memoriad?.opt("all") == true -> AccessRow("Memoriad", "full", "All modules")
@@ -243,11 +243,11 @@ internal fun AccountScreen(model: StagingModel) = Loaded("Account", model, model
     GamePanel(tone = Tone.Night, padding = PaddingValues(18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             PlayerFace(name, 64.dp)
-            Column(Modifier.weight(1f)) {
-                Text(name, style = MaterialTheme.typography.headlineSmall)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(name, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 Text(listOf(p.field("level"), p.field("student_code")).filter(String::isNotBlank).joinToString(" · "))
+                GameTag(if (active) "Active" else "Paused", color = if (active) Play.Leaf else Play.Bead, ink = Color.White)
             }
-            GameTag(if (active) "Active" else "Paused", color = if (active) Play.Leaf else Play.Bead, ink = Color.White)
         }
     }
     GamePanel(spacing = 0.dp) {

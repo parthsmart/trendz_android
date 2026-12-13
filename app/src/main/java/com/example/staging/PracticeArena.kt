@@ -55,8 +55,8 @@ internal fun practiceModes(access: JSONObject): List<PracticeMode> {
 internal enum class SiteGame(val title: String, val hint: String, val path: String) {
     Calling("Calling Rounds", "Listen to the numbers and answer", "/pages/oral-rounds.html"),
     Simple("Simple", "Quick sums, one step at a time", "/pages/simple.html"),
-    Events("Battle royale and tournaments", "Live events with players from your centre", "/pages/live-duel.html"),
-    Classes("Class vs class and prizes", "Your class against the others, prizes for XP", "/pages/arena.html"),
+    Events("Battle royale and tournaments", "Live events with players from your centre", "/pages/live-duel.html?mode=royale"),
+    Classes("Class vs class and prizes", "Your class against the others, prizes for XP", "/pages/arena.html#classes"),
 }
 
 private fun JSONObject.listEmpty(key: String) = optJSONArray(key)?.length() == 0
@@ -132,6 +132,7 @@ internal fun PracticeRoom(mode: PracticeMode, session: JSONObject, exit: () -> U
     var confirm by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     BackHandler { confirm = true }
+    LightStatusBar()
     GameTheme {
         if (confirm) GameConfirm("Leave practice?", "Unsaved answers may be lost.", "Leave", "Keep playing", exit, { confirm = false })
         Surface(Modifier.fillMaxSize()) {
