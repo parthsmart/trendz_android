@@ -26,7 +26,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 internal data class StudentHome(val xp: JSONObject?, val league: JSONObject?, val tasks: JSONArray?, val rush: JSONArray?, val level: String? = null,
-    val streak: JSONObject? = null, val homework: List<Assignment>? = null)
+    val streak: JSONObject? = null, val homework: List<Assignment>? = null, val abacus: Boolean = false)
 
 internal fun tierFraction(points: Int, floor: Int, next: Int): Float =
     if (next <= floor) 1f else ((points - floor).toFloat() / (next - floor)).coerceIn(0f, 1f)
@@ -109,6 +109,7 @@ internal fun StudentGameHome(model: StagingModel) {
         add { GameTile("Duels", if (turns == 0) "Challenge a classmate" else "$turns waiting for you", Tone.Night, !model.busy, it, turns, { m -> SwordsArt(m) }) { model.showInbox = true } }
         add { GameTile("Leaderboard", "Your level’s best", Tone.Sea, !model.busy, it, art = { m -> TrophyArt(m) }) { model.playerPage(PlayerTab.Ranks) } }
         add { GameTile("Avatar shop", "Spend your coins", Tone.Brass, !model.busy, it, art = { m -> ShirtArt(m) }) { model.playerPage(PlayerTab.Store) } }
+        if (home?.abacus == true) add { GameTile("Abacus", "Set numbers, solve sums", Tone.Sand, !model.busy, it, art = { m -> BeadRod(m) }) { model.playerPage(PlayerTab.Abacus) } }
         add { GameTile("Weekly test", "Tests and results", Tone.Leaf, !model.busy, it, art = { m -> ScrollArt(m) }) { model.loadWeekly() } }
         add { GameTile("My report", "This month", Tone.Gold, !model.busy, it, art = { m -> ChartArt(m) }) { model.playerPage(PlayerTab.Report) } }
     }

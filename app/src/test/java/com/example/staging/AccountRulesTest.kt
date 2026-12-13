@@ -80,3 +80,31 @@ class AccountRulesTest {
         assertFalse(permittedSitePage(Uri.parse("https://example.com/pages/live-room.html"), "/pages/live-room.html"))
     }
 }
+
+class AbacusRulesTest {
+    @Test fun sumsStayAtOrAboveZero() {
+        val random = kotlin.random.Random(7)
+        repeat(500) {
+            for (ka in 1..3) {
+                val sum = abacusSum(ka, random)
+                var total = 0
+                sum.rows.forEach { total += it; assertTrue(total >= 0) }
+                assertEquals(total, sum.answer)
+                assertTrue(sum.rows.size in 2..4)
+                if (ka < 3) assertTrue(sum.rows.all { kotlin.math.abs(it) in 1..9 })
+            }
+        }
+    }
+
+    @Test fun levelsAndFade() {
+        assertEquals(2, kaLevel("KA 2"))
+        assertEquals(3, kaLevel("ka-3"))
+        assertEquals(1, kaLevel("Level 4"))
+        assertEquals("3 + 4 − 2", sumText(listOf(3, 4, -2)))
+        assertEquals(1f, anzanOpacity(0), 0f)
+        assertEquals(0.5f, anzanOpacity(3), 0.001f)
+        assertEquals(0f, anzanOpacity(6), 0f)
+        val random = kotlin.random.Random(3)
+        repeat(200) { assertTrue(targetNumber(1, true, random) in 0..99) }
+    }
+}

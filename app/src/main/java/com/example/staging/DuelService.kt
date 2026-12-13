@@ -339,7 +339,8 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
             read("arena_summary")?.let { JSONObject(it).optJSONObject("league") },
             read("todo_for", student)?.let { JSONArray(it) },
             if (featureAllowed("rush_mode")) read("my_rush_bests")?.let { JSONArray(it) } else null,
-            level, streak, try { homework(level) } catch (_: IOException) { null }
+            level, streak, try { homework(level) } catch (_: IOException) { null },
+            abacus = featureAllowed("virtual_abacus")
         )
     }
 
