@@ -117,7 +117,7 @@ internal fun WeeklyScreen(model: StagingModel) {
                     Column(Modifier.weight(1f)) {
                         Text(name.replace('_',' ').replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleMedium)
                         if (flash) Text("${progress?.optInt("tries_started") ?: 0} / ${row.optInt("question_count",1)} tries started")
-                        else if (row.optInt("seconds") > 0) Text("${row.optInt("seconds")} seconds")
+                        else sectionFacts(row).takeIf { it.isNotBlank() }?.let { Text(it) }
                         if (!(weeklyPlayable(row, progress, open) && sid.isNotBlank())) {
                             if (progress != null && (!online || progress.field("attempt") == "submitted" || progress.field("status") == "submitted")) {
                                 Text(weeklyScore(progress), style = MaterialTheme.typography.titleSmall)
@@ -140,4 +140,21 @@ internal fun WeeklyScreen(model: StagingModel) {
         GameConfirm("Ready to start?", if (history == null) "This uses an official attempt. Finish before leaving." else "This is a practice attempt.",
             "Start now", "Cancel", { confirm = null; model.startWeekly(body) }, { confirm = null }, !model.busy, Tone.Sea)
     }
+}
+
+/** "20 questions · 2 min" from whichever fields the section carries (Memoriad keeps them under limits or settings). */
+internal fun sectionFacts(row: JSONObject): String {
+    val limits = row.optJSONObject("limits")
+    val settings = row.optJSONObject("settings")
+    val seconds = listOf(row.optInt("seconds"), row.optInt("time_limit_seconds"), limits?.optInt("time_limit_seconds") ?: 0,
+        settings?.optInt("time_limit_seconds") ?: 0, settings?.optInt("seconds") ?: 0).firstOrNull { it > 0 } ?: 0
+    val count = listOf(row.optInt("question_count"), settings?.optInt("question_count") ?: 0, settings?.optInt("count") ?: 0,
+        limits?.optInt("question_count") ?: 0).firstOrNull { it > 0 } ?: 0
+    val time = when {
+        seconds <= 0 -> ""
+        seconds % 60 == 0 -> "${seconds / 60} min"
+        seconds > 60 -> "${seconds / 60} min ${seconds % 60} s"
+        else -> "$seconds seconds"
+    }
+    return listOf(if (count > 0) "$count ${if (count == 1) "question" else "questions"}" else "", time).filter { it.isNotBlank() }.joinToString(" · ")
 }

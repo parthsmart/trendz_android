@@ -17,6 +17,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -437,6 +439,24 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
         require(item.paper)
         withContext(Dispatchers.IO) { service.creditHomework(item.credit()) }
         showDashboard(withContext(Dispatchers.IO) { service.studentHome() })
+    }
+
+    /** From a Journey stage straight to the game it needs, with the Arena underneath for Back. */
+    internal fun playStage(kind: String) {
+        if (busy) return
+        if (kind == "oral") { startJourney("oral"); return }
+        switchTab(GameTab.Arena)
+        val mode = when (kind) {
+            "basics" -> PracticeMode.Basics
+            "flash" -> PracticeMode.Flash
+            "memoriad" -> PracticeMode.Memory
+            "rounds", "excel" -> PracticeMode.Main
+            else -> null
+        } ?: return
+        viewModelScope.launch {
+            snapshotFlow { busy }.first { !it }
+            if (arena?.contains(mode) == true) { if (mode == PracticeMode.Main) openMain() else configureTraining(mode) }
+        }
     }
 
     internal fun configureTraining(mode: PracticeMode) = task {

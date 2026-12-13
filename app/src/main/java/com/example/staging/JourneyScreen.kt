@@ -161,7 +161,7 @@ private fun StageMap(stages: List<JSONObject>, here: Int, chosen: Int, companion
         })
         stages.forEachIndexed { i, stage ->
             val done = stage.clearedStage()
-            MapStop(width * side(i), step * i, side(i) > .5f, if (done) Tone.Leaf else if (i == here) Tone.Gold else Tone.Paper, stage.field("title"),
+            MapStop(width * side(i), step * i, side(i) > .5f, if (done) Tone.Leaf else if (i == here) Tone.Gold else Tone.Paper, stageTitle(stage),
                 if (done) "Cleared" else "${stage.optInt("done")} of ${stage.optInt("rounds_needed").coerceAtLeast(1)} rounds", chosen == i, { pick(i) }) {
                 if (done) CheckArt(Modifier.size(38.dp)) else Text("${i + 1}", style = MaterialTheme.typography.headlineMedium, color = Play.Ink)
             }
@@ -182,11 +182,14 @@ private fun StagePanel(model: StagingModel, world: JSONObject, stages: List<JSON
         val stage = stages[index]
         val goal = stage.optInt("rounds_needed").coerceAtLeast(1)
         GamePanel {
-            Text(stage.field("title"), style = MaterialTheme.typography.titleLarge)
+            Text(stageTitle(stage), style = MaterialTheme.typography.titleLarge)
             GameBar(stage.optInt("done").coerceIn(0, goal).toFloat() / goal)
             Text(if (stage.clearedStage()) "Cleared! You can still play it for XP." else
-                "Play ${(goal - stage.optInt("done")).coerceAtLeast(1)} more in the Arena with ${stage.field("min_accuracy")}% or higher.")
-            GameButton({ model.switchTab(GameTab.Arena) }, Modifier.fillMaxWidth(), enabled = !model.busy) { Text("Play in the Arena") }
+                "Play ${(goal - stage.optInt("done")).coerceAtLeast(1)} more with ${stage.field("min_accuracy")}% or higher.")
+            if (!stage.clearedStage() || stage.field("kind") != "oral")
+                GameButton({ model.playStage(stage.field("kind")) }, Modifier.fillMaxWidth(), enabled = !model.busy) {
+                    Text(if (stage.field("kind") == "oral") "Start the listening round" else "Play ${stageTitle(stage)}")
+                }
         }
     } else {
         val ready = stages.bossReady()
@@ -304,4 +307,15 @@ private fun SpokenQuestion(words: String) {
         enabled = voice != null, tone = Tone.Sea, big = true, fx = null) { Text("Hear question") }
     if (fallback) SceneText(words, style = MaterialTheme.typography.displaySmall, align = TextAlign.Center)
     else GameLink("Show question", { fallback = true })
+}
+
+/** Child-friendly stage names; the server's titles are written for staff. */
+internal fun stageTitle(stage: org.json.JSONObject): String = when (stage.field("kind")) {
+    "rounds" -> "Abacus rounds"
+    "basics" -> "Basics"
+    "flash" -> "Flash Anzan"
+    "excel" -> "Jr.MCWC paper"
+    "memoriad" -> "Memoriad"
+    "oral" -> "Listening round"
+    else -> stage.field("title")
 }
