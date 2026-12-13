@@ -4,6 +4,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -21,10 +23,17 @@ private val faces = listOf(Tone.Sea, Tone.Brass, Tone.Leaf, Tone.Bead, Tone.Gold
 
 /** A player's initial on a coloured bead. The same name always gets the same colour. */
 @Composable
-internal fun PlayerFace(name: String, size: Dp = 46.dp, online: Boolean = false) = Box {
+internal fun PlayerFace(name: String, size: Dp = 46.dp, online: Boolean = false, avatar: String? = null) = Box {
     val tone = faces[Math.floorMod(name.hashCode(), faces.size)]
+    val context = androidx.compose.ui.platform.LocalContext.current
+    // The cartoon avatar the student dressed in the shop; the initial shows until it is drawn, or if it can't be.
+    val picture by produceState(avatar?.let { AvatarArt.cached(it) }, avatar) {
+        if (value == null && avatar != null && isLookToken(avatar)) value = AvatarArt.picture(context, avatar)
+    }
     Box(Modifier.size(size).chunky(tone.face, tone.lip, size * .36f, 4.dp).padding(bottom = 4.dp), contentAlignment = Alignment.Center) {
-        Text(name.trim().take(1).uppercase().ifBlank { "?" }, color = tone.ink,
+        val art = picture
+        if (art != null) androidx.compose.foundation.Image(art, null, Modifier.fillMaxSize().clip(RoundedCornerShape(size * .36f)))
+        else Text(name.trim().take(1).uppercase().ifBlank { "?" }, color = tone.ink,
             style = if (size > 60.dp) MaterialTheme.typography.displaySmall else MaterialTheme.typography.titleLarge)
     }
     if (online) Box(Modifier.align(Alignment.TopEnd).size(14.dp).background(Color.White, CircleShape).padding(2.dp).background(Play.Leaf, CircleShape))
@@ -201,7 +210,7 @@ private val medals = listOf(Play.Gold, Color(0xFFD5DAE0), Color(0xFFD1AC66))
 
 /** One line of a leaderboard. [place] 1 to 3 gets a medal; [rank] is what the student is allowed to see. */
 @Composable
-internal fun BoardRow(rank: String, place: Int, name: String, value: String, me: Boolean, note: String = "") {
+internal fun BoardRow(rank: String, place: Int, name: String, value: String, me: Boolean, note: String = "", avatar: String? = null) {
     GamePanel(tone = if (me) Tone.Gold else Tone.Paper, padding = PaddingValues(horizontal = 12.dp, vertical = 9.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             val medal = medals.getOrNull(place - 1)?.takeIf { rank == "#$place" }
@@ -209,7 +218,7 @@ internal fun BoardRow(rank: String, place: Int, name: String, value: String, me:
                 else Modifier.background(Play.Ink, CircleShape).padding(2.dp).background(medal, CircleShape)), contentAlignment = Alignment.Center) {
                 Text(if (medal == null) rank else "$place", style = MaterialTheme.typography.titleMedium, color = if (medal == null) LocalContentColor.current else Play.Ink)
             }
-            PlayerFace(name, 38.dp)
+            PlayerFace(name, 38.dp, avatar = avatar)
             Column(Modifier.weight(1f)) {
                 Text(if (me) "You" else name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (note.isNotBlank()) Text(note, style = MaterialTheme.typography.labelMedium)

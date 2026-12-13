@@ -78,9 +78,11 @@ internal fun StudentGameHome(model: StagingModel) {
     val digits = rodDigits(xp ?: 0)
     var rod by rememberSaveable(digits.size) { mutableIntStateOf(-1) }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Soroban(digits, Modifier.fillMaxWidth().height(236.dp), if (xp == null) "Abacus, XP loading" else "Abacus showing $xp XP") { r, _ -> rod = r; feel.play(Fx.Tap) }
+        // On short phones the abacus shrinks so the Play button stays on the first screen.
+        val tall = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
+        Soroban(digits, Modifier.fillMaxWidth().height(if (tall < 640) 150.dp else if (tall < 760) 180.dp else 236.dp), if (xp == null) "Abacus, XP loading" else "Abacus showing $xp XP") { r, _ -> rod = r; feel.play(Fx.Tap) }
         if (xp != null) RodNumbers(digits)
-        Text(if (rod in digits.indices && xp != null) rodLesson(digits, rod) else greeting(home), Modifier.fillMaxWidth().testTag("home_says"), minLines = 2,
+        Text(if (rod in digits.indices && xp != null) rodLesson(digits, rod) else greeting(home), Modifier.fillMaxWidth().testTag("home_says"), minLines = if (tall < 760) 1 else 2,
             style = MaterialTheme.typography.titleMedium)
     }
     val next = home?.nextUp()

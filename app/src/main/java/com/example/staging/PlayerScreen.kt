@@ -135,7 +135,7 @@ private fun Standings(data: JSONObject, league: Boolean, level: String?, board: 
         val zone = if (league) row.field("zone") else ""
         BoardRow(rankText(rank, if (league && row.optBoolean("is_me")) rows.size else 0, level), rank, row.field("display_name").ifBlank { "Student" },
             if (league || board == "xp") "$value XP" else value, me,
-            if (zone == "up") "Moving up" else if (me && zone == "down") "Earn XP to stay" else "")
+            if (zone == "up") "Moving up" else if (me && zone == "down") "Earn XP to stay" else "", row.field("avatar_path").ifBlank { null })
     }
 }
 
@@ -187,7 +187,7 @@ private fun PersonalProfile(data: JSONObject) {
     }
     GamePanel(tone = Tone.Night, padding = PaddingValues(18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            PlayerFace(profile.field("full_name"), 68.dp)
+            PlayerFace(profile.field("full_name"), 68.dp, avatar = profile.field("avatar_path").ifBlank { null })
             Column(Modifier.weight(1f)) {
                 Text(profile.field("full_name"), style = MaterialTheme.typography.headlineMedium)
                 Text(listOf(profile.field("level"), profile.field("student_code")).filter(String::isNotBlank).joinToString(" · "))

@@ -82,7 +82,7 @@ internal fun FriendsScreen(model: StagingModel, home: JSONObject) {
         }
         GamePanel {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                PlayerFace(name, online = id in model.presentIds)
+                PlayerFace(name, online = id in model.presentIds, avatar = person.optString("avatar_path").takeIf(::isLookToken))
                 Column(Modifier.weight(1f)) {
                     Text(name, style = MaterialTheme.typography.titleMedium)
                     Text(detail, style = MaterialTheme.typography.bodySmall, color = Play.InkSoft)
