@@ -566,6 +566,9 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    internal val waitingOnInvite: Boolean
+        get() = (lobby?.optJSONArray("sent")?.length() ?: 0) > 0
+
     private fun enterLive(id: String) {
         lobby = null
         live = LiveRace(service, requests, id)
