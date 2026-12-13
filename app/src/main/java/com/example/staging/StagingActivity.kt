@@ -790,7 +790,12 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
     var sentMessage by mutableStateOf("")
         private set
 
-    fun chooseClassmate() = task {
+    /** A classmate to pick first on the challenge form (from Friends). */
+    internal var challengeTarget by mutableStateOf<String?>(null)
+        private set
+
+    fun chooseClassmate(target: String? = null) = task {
+        challengeTarget = target
         sentMessage = ""
         challengeOptions = withContext(Dispatchers.IO) { service.challengeOptions() }
     }

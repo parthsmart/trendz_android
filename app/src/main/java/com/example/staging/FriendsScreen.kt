@@ -46,6 +46,7 @@ internal fun JSONObject.people(key: String, search: String = ""): List<JSONObjec
 internal fun FriendsScreen(model: StagingModel, home: JSONObject) {
     BackHandler { model.closeFriends() }
     GameTitleBar("Friends", model::closeFriends, !model.busy)
+    GameLink("Class feed, reactions, block and report", { model.openSite("Friends and class", "/pages/friends.html") }, enabled = !model.busy)
     if (home.optJSONObject("enabled")?.optBoolean("friends") != true) {
         GameEmpty("Friends is off", "Your centre has turned off Friends.")
         return
@@ -91,6 +92,7 @@ internal fun FriendsScreen(model: StagingModel, home: JSONObject) {
                 if (tab == 0 && player != null && model.lobby?.optBoolean("enabled") == true &&
                     model.lobby?.isNull("active") == true && model.lobby?.optJSONArray("sent")?.length() == 0)
                     GameButton({ model.invite(player) }, enabled = !model.busy && !model.lobbyOffline, tone = Tone.Sea) { Text("Race") }
+                else if (tab == 0) GameButton({ model.chooseClassmate(id) }, enabled = !model.busy, tone = Tone.Sand) { Text("Duel") }
             }
             val actions = if (tab == 1) person.friendActions() else emptyList()
             if (actions.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

@@ -44,7 +44,7 @@ internal fun DuelInbox(model: StagingModel) {
     BackHandler { model.showInbox = false }
     GameTitleBar("Your duels", { model.showInbox = false }, refresh = model::home, refreshEnabled = !model.busy)
     LiveLobby(model)
-    GameButton(model::chooseClassmate, Modifier.fillMaxWidth(), enabled = !model.busy, big = true) {
+    GameButton({ model.chooseClassmate() }, Modifier.fillMaxWidth(), enabled = !model.busy, big = true) {
         SwordsArt(Modifier.size(38.dp)); Text("Challenge a classmate")
     }
     if (model.sentMessage.isNotEmpty()) GamePanel(tone = Tone.Leaf) { Text(model.sentMessage, style = MaterialTheme.typography.titleMedium) }
@@ -184,7 +184,7 @@ internal fun ChallengeForm(model: StagingModel, options: JSONObject) {
     val people = options.getJSONArray("opponents").records()
     val formats = options.getJSONArray("categories").records()
     val left = (options.getInt("daily_limit") - options.getInt("created_today")).coerceAtLeast(0)
-    var opponentId by rememberSaveable { mutableStateOf("") }
+    var opponentId by rememberSaveable { mutableStateOf(model.challengeTarget?.takeIf { id -> people.any { it.getString("id") == id } }.orEmpty()) }
     var categoryId by rememberSaveable { mutableStateOf(formats.firstOrNull()?.getString("id").orEmpty()) }
     var seconds by rememberSaveable { mutableIntStateOf(60) }
     val opponent = people.firstOrNull { it.getString("id") == opponentId && !it.optBoolean("busy") }
