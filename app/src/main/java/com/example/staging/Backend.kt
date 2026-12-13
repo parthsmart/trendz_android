@@ -3,7 +3,7 @@ package com.example.staging
 import com.example.BuildConfig
 
 /** Public page. Google Play needs this link in the app and on the store listing: keep both the same. */
-internal const val PRIVACY_URL = "https://www.trendzabacus.com/privacy.html"
+internal const val PRIVACY_URL = "https://trendz-tracker.vercel.app/privacy.html"
 
 /** Which website and Supabase project this build talks to (set per build type in Gradle). */
 internal object Backend {
