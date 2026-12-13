@@ -158,7 +158,7 @@ class StudentScreensTest {
         rule.activity.setContentForTest(model)
         settle()
         if (signedIn) {
-            CoroutineScope(Dispatchers.Main).launch { model.refreshDashboard() }
+            CoroutineScope(Dispatchers.Main).launch { model.refreshDashboard(force = true) }
             settle()
             put("coins", 240)
             put("lobby", JSONObject(FakeTrendz.replies.getValue("my_live_duels")(JSONObject())))
@@ -422,7 +422,7 @@ class StudentScreensTest {
         model.chooseClassmate(); settle(); tap("Aarav Shah"); sees("Challenge Aarav Shah"); shot("55-challenge")
         model.home(); settle()
         on("streak_for", """{"current_streak":7,"best_streak":12,"active_today":true,"shields":1}""")
-        CoroutineScope(Dispatchers.Main).launch { model.refreshDashboard() }
+        CoroutineScope(Dispatchers.Main).launch { model.refreshDashboard(force = true) }
         settle(700); sees("7-day streak!"); shot("56-celebration")
     }
 
