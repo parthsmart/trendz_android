@@ -26,7 +26,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 internal data class StudentHome(val xp: JSONObject?, val league: JSONObject?, val tasks: JSONArray?, val rush: JSONArray?, val level: String? = null,
-    val streak: JSONObject? = null, val homework: List<Assignment>? = null, val abacus: Boolean = false)
+    val streak: JSONObject? = null, val homework: List<Assignment>? = null, val abacus: Boolean = false,
+    val challenge: JSONObject? = null, val challengeBoard: JSONArray? = null, val stars: JSONObject? = null)
 
 internal fun tierFraction(points: Int, floor: Int, next: Int): Float =
     if (next <= floor) 1f else ((points - floor).toFloat() / (next - floor)).coerceIn(0f, 1f)
@@ -120,7 +121,9 @@ internal fun StudentGameHome(model: StagingModel) {
             pair.forEach { it(Modifier.weight(1f).fillMaxHeight()) }
         }
     }
+    if (home?.challenge != null) ChallengePanel(model, home.challenge, home.challengeBoard)
     LeaguePanel(model, home)
+    if (home?.stars != null) StarsPanel(home.stars)
     if (home != null) HomeworkPanel(model, home.homework)
 }
 

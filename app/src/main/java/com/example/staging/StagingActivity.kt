@@ -305,7 +305,11 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
         site = SiteVisit(title, path, withContext(Dispatchers.IO) { service.siteSession() })
     }
 
-    internal fun closeSite() { site = null }
+    internal fun closeSite() {
+        site = null
+        // A daily challenge or a game played on the page may have changed XP and missions.
+        viewModelScope.launch { runCatching { refreshDashboard() } }
+    }
 
     internal suspend fun playerData(tab: PlayerTab, board: String, period: String) = requests.withLock {
         withContext(Dispatchers.IO) { service.playerData(tab, board, period) }

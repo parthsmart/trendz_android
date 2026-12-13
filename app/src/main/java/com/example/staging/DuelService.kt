@@ -347,7 +347,14 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
             read("todo_for", student)?.let { JSONArray(it) },
             if (featureAllowed("rush_mode")) read("my_rush_bests")?.let { JSONArray(it) } else null,
             level, streak, try { homework(level) } catch (_: IOException) { null },
-            abacus = featureAllowed("virtual_abacus")
+            abacus = featureAllowed("virtual_abacus"),
+            challenge = if (featureAllowed("dash_daily_challenge")) runCatching {
+                JSONObject(authorized("$api/api/drill", JSONObject().put("action", "challenge_info")))
+            }.getOrNull() else null,
+            challengeBoard = read("daily_challenge_board")?.let { runCatching { JSONArray(it) }.getOrNull() },
+            stars = if (featureAllowed("dash_stars")) read("star_of_month")?.let { runCatching { JSONObject(it) }.getOrNull() }
+                ?.takeIf { (it.optJSONObject("month")?.optJSONArray("winners")?.length() ?: 0) +
+                    (it.optJSONObject("week")?.optJSONArray("winners")?.length() ?: 0) > 0 } else null
         )
     }
 

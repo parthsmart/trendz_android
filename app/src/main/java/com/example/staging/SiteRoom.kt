@@ -86,7 +86,7 @@ internal fun alsoAllowed(path: String): Set<String> = when (path.substringBefore
 
 /** Games and class rooms ask before leaving; pages that only show information close straight away. */
 internal fun asksBeforeLeaving(path: String) = path.substringBefore('?').substringBefore('#') in
-    setOf("/pages/oral-rounds.html", "/pages/simple.html", "/pages/live-room.html", "/pages/live-duel.html")
+    setOf("/pages/oral-rounds.html", "/pages/simple.html", "/pages/live-room.html", "/pages/live-duel.html", "/pages/basics-practice.html")
 
 /** Dark status-bar icons while a light website page fills the screen. */
 @Composable
