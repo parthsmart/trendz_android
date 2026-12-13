@@ -109,6 +109,7 @@ class AbacusRulesTest {
     }
 }
 
+@RunWith(RobolectricTestRunner::class)
 class SiteGamesTest {
     private fun access(settings: JSONObject) = JSONObject().put("ok", true).put("settings", settings)
 
