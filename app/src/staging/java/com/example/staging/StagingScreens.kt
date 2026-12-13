@@ -24,6 +24,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
+// Polling intervals. Every request is a line in Supabase's API logs (Logs Ingest quota),
+// so keep these as slow as the screen allows.
+private const val DASHBOARD_REFRESH_MS = 180_000L
+private const val LOBBY_FAST_MS = 3_000L
+private const val LOBBY_IDLE_MS = 10_000L
+private const val VISIBLE_DUELS_REFRESH_MS = 30_000L
+
 @Composable
 internal fun StagingDuels(model: StagingModel = viewModel()) {
     model.practice?.let { (mode, session) ->
@@ -37,7 +44,8 @@ internal fun StagingDuels(model: StagingModel = viewModel()) {
                 owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                     while (true) {
                         model.refreshDashboard()
-                        delay(60000)
+                        // Each refresh is ~12 API calls; every call is a Supabase log line.
+                        delay(DASHBOARD_REFRESH_MS)
                     }
                 }
             }
@@ -47,7 +55,9 @@ internal fun StagingDuels(model: StagingModel = viewModel()) {
                 launch { model.trackPlayers() }
                 while (true) {
                     model.updateLobby()
-                    delay(3000)
+                    // Fast only while our own invite waits for an answer; incoming
+                    // invites can wait a few seconds.
+                    delay(if (model.waitingOnInvite) LOBBY_FAST_MS else LOBBY_IDLE_MS)
                 }
             }
         }
@@ -57,7 +67,7 @@ internal fun StagingDuels(model: StagingModel = viewModel()) {
             owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 while (true) {
                     model.refreshVisibleDuels()
-                    delay(10_000)
+                    delay(VISIBLE_DUELS_REFRESH_MS)
                 }
             }
         }
