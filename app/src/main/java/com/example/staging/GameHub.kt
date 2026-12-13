@@ -1,12 +1,16 @@
 package com.example.staging
 
+import android.os.Build
+import android.view.WindowManager
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -14,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -22,6 +27,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
 
 /** The five places a student can jump between from the bottom bar. */
 internal enum class GameTab(val label: String) {
@@ -180,12 +187,27 @@ internal fun CelebrationDialog(moment: Celebration, dismiss: () -> Unit) {
 /** A whole-screen moment with confetti: level ups, streaks and opened chests. */
 @Composable
 internal fun FullMoment(dismiss: () -> Unit, confetti: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
-    Dialog(dismiss, DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(dismiss, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        CoverSystemBars()
         Box(Modifier.fillMaxSize().background(Scene.Home.ground), contentAlignment = Alignment.Center) {
             if (confetti) Confetti()
-            Column(Modifier.widthIn(max = 420.dp).padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally,
+            Column(Modifier.verticalScroll(rememberScrollState()).safeDrawingPadding().widthIn(max = 420.dp).padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp), content = content)
         }
+    }
+}
+
+/** Dialog windows stop below the status bar unless told otherwise, which left a dark strip behind the clock. */
+@Composable
+private fun CoverSystemBars() {
+    val window = (LocalView.current.parent as? DialogWindowProvider)?.window ?: return
+    SideEffect {
+        window.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN)
+        window.attributes = window.attributes.apply {
+            if (Build.VERSION.SDK_INT >= 28) layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            if (Build.VERSION.SDK_INT >= 30) fitInsetsTypes = 0
+        }
+        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = false
     }
 }
 

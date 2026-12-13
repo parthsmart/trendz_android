@@ -107,7 +107,7 @@ internal fun RushScreen(model: StagingModel, run: RushSprint) {
             add("Wrong" to "${result.optInt("wrong")}")
             add("Skipped" to "${result.optInt("skipped")}")
             add("Best combo" to "×${run.bestCombo}")
-        }, best, run, "${if (run.survival) "Survival" else "Classic"} · ${mixLabels[run.session.optString("mix", "add_sub")]} · ${run.duration / 60} min") {
+        }, best, run, "${if (run.survival) "Survival" else "Classic"} · ${mixLabels[run.session.optString("mix", "add_sub")]} · ${run.duration / 60} min", gain = model.gain) {
             GameButton(model::leaveRush, Modifier.fillMaxWidth(), enabled = !model.busy, big = true) { Text("Done") }
         }
         return

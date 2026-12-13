@@ -80,7 +80,7 @@ internal fun StudentGameHome(model: StagingModel) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Soroban(digits, Modifier.fillMaxWidth().height(236.dp), if (xp == null) "Abacus, XP loading" else "Abacus showing $xp XP") { r, _ -> rod = r; feel.play(Fx.Tap) }
         if (xp != null) RodNumbers(digits)
-        Text(if (rod in digits.indices && xp != null) rodLesson(digits, rod) else greeting(home), Modifier.fillMaxWidth().testTag("home_says"),
+        Text(if (rod in digits.indices && xp != null) rodLesson(digits, rod) else greeting(home), Modifier.fillMaxWidth().testTag("home_says"), minLines = 2,
             style = MaterialTheme.typography.titleMedium)
     }
     val next = home?.nextUp()
@@ -115,7 +115,6 @@ internal fun StudentGameHome(model: StagingModel) {
     tiles.chunked(2).forEach { pair ->
         Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             pair.forEach { it(Modifier.weight(1f).fillMaxHeight()) }
-            if (pair.size == 1) Spacer(Modifier.weight(1f))
         }
     }
     LeaguePanel(model, home)

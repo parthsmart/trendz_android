@@ -130,7 +130,7 @@ internal fun StoreScreen(model: StagingModel) {
     val style = data.getJSONObject("style")
     GamePanel(tone = Tone.Sea) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Box(Modifier.clip(RoundedCornerShape(18.dp)).background(Color.White)) { Portrait(look.toString()) }
+            Portrait(look.toString())
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     CoinArt(Modifier.size(28.dp))

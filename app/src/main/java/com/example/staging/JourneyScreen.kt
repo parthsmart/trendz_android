@@ -29,6 +29,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Map
@@ -87,10 +88,11 @@ internal fun JourneyScreen(model: StagingModel) {
     if (result != null) {
         val passed = result.optBoolean("passed")
         val boss = result.field("kind") == "boss"
+        val near = result.has("pass_percent") && result.optInt("percent") >= result.optInt("pass_percent") - 10
         val missed = result.optJSONArray("review")?.records()?.filterNot { it.optBoolean("correct") }.orEmpty()
-        ResultStage(if (!passed) "So close!" else if (boss) "Boss beaten!" else "Round cleared!", "${result.field("correct")} of ${result.field("total")}",
+        ResultStage(if (!passed) (if (near) "So close!" else "Not this time") else if (boss) "Boss beaten!" else "Round cleared!", "${result.field("correct")} of ${result.field("total")}",
             starsFor(result.optInt("correct"), result.optInt("total")), listOf("Score" to "${result.field("percent")}%"), passed, result,
-            if (passed && boss) "Your teacher reviews level changes." else if (!passed) "Look at the ones you missed, then try again." else "", more = {
+            if (passed && boss) "Your teacher reviews level changes." else if (!passed) "Look at the ones you missed, then try again." else "", gain = model.gain, more = {
                 if (missed.isNotEmpty()) GamePanel {
                     Text("Questions to look at", style = MaterialTheme.typography.titleLarge)
                     missed.forEach { Text("Question ${it.field("n")}: you wrote ${it.field("given").ifBlank { "nothing" }}, the answer is ${it.field("answer")}") }
@@ -119,7 +121,12 @@ internal fun JourneyScreen(model: StagingModel) {
         GameEmpty("No map here yet", "Your level doesn’t have a map yet. Every game still earns XP.")
         return
     }
-    StageMap(model, world, stages, itemIcon(mascot.orEmpty()) ?: Icons.Rounded.Place)
+    // What to do next comes first. Tapping a stop opens the same panel over the map.
+    val here = stages.indexOfFirst { !it.clearedStage() }.let { if (it < 0) stages.size else it }
+    var open by remember(stages.size, here) { mutableStateOf<Int?>(null) }
+    StagePanel(model, world, stages, here)
+    StageMap(stages, here, open ?: here, itemIcon(mascot.orEmpty()) ?: Icons.Rounded.Place) { open = it }
+    open?.let { i -> Dialog({ open = null }) { StagePanel(model, world, stages, i) } }
     GamePanel {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f)) {
@@ -137,9 +144,7 @@ internal fun JourneyScreen(model: StagingModel) {
 
 /** The level as a path: one stop per stage, the companion waiting at the next one, the boss at the end. */
 @Composable
-private fun StageMap(model: StagingModel, world: JSONObject, stages: List<JSONObject>, companion: ImageVector) {
-    val here = stages.indexOfFirst { !it.clearedStage() }.let { if (it < 0) stages.size else it }
-    var open by remember(stages.size, here) { mutableIntStateOf(here) }
+private fun StageMap(stages: List<JSONObject>, here: Int, chosen: Int, companion: ImageVector, pick: (Int) -> Unit) {
     val step = 112.dp
     fun side(i: Int) = .5f + .3f * sin(i * 1.15f)
     val bounce by rememberInfiniteTransition(label = "Island").animateFloat(0f, -7f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "Companion")
@@ -157,19 +162,24 @@ private fun StageMap(model: StagingModel, world: JSONObject, stages: List<JSONOb
         stages.forEachIndexed { i, stage ->
             val done = stage.clearedStage()
             MapStop(width * side(i), step * i, side(i) > .5f, if (done) Tone.Leaf else if (i == here) Tone.Gold else Tone.Paper, stage.field("title"),
-                if (done) "Cleared" else "${stage.optInt("done")} of ${stage.optInt("rounds_needed").coerceAtLeast(1)} rounds", open == i, { open = i }) {
+                if (done) "Cleared" else "${stage.optInt("done")} of ${stage.optInt("rounds_needed").coerceAtLeast(1)} rounds", chosen == i, { pick(i) }) {
                 if (done) CheckArt(Modifier.size(38.dp)) else Text("${i + 1}", style = MaterialTheme.typography.headlineMedium, color = Play.Ink)
             }
         }
         val ready = stages.bossReady()
         MapStop(width * side(stages.size), step * stages.size, side(stages.size) > .5f, if (ready) Tone.Bead else Tone.Off, "Boss",
-            if (ready) "Ready to fight" else "Locked", open == stages.size, { open = stages.size }) {
+            if (ready) "Ready to fight" else "Locked", chosen == stages.size, { pick(stages.size) }) {
             if (ready) SwordsArt(Modifier.size(44.dp)) else LockArt(Modifier.size(34.dp))
         }
         Icon(companion, "You are here", Modifier.offset(width * side(here) - 16.dp, step * here - 18.dp).size(32.dp).graphicsLayer { translationY = bounce * density }, tint = Play.Coral)
     }
-    if (open < stages.size) {
-        val stage = stages[open]
+}
+
+/** One stop on the map: how far along it is and the button that plays it. */
+@Composable
+private fun StagePanel(model: StagingModel, world: JSONObject, stages: List<JSONObject>, index: Int) {
+    if (index < stages.size) {
+        val stage = stages[index]
         val goal = stage.optInt("rounds_needed").coerceAtLeast(1)
         GamePanel {
             Text(stage.field("title"), style = MaterialTheme.typography.titleLarge)

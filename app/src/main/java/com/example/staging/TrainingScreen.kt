@@ -37,7 +37,9 @@ internal fun TrainingScreen(model: StagingModel, options: TrainingOptions) {
     val elements = options.mode == PracticeMode.Elements
     var confirm by remember(run) { mutableStateOf(false) }
     fun leave() {
-        if (run != null && run.result == null) confirm = true else model.backTraining()
+        // Nothing is lost when time ran out with no answers, so there is nothing to warn about.
+        val empty = run != null && !run.frozen && !flash && run.answers.none { it.isNotBlank() } && elapsedRealtime() >= run.end
+        if (run != null && run.result == null && !empty) confirm = true else model.backTraining()
     }
     BackHandler { leave() }
     if (confirm) GameConfirm("Leave this round?", "Unsaved answers will be lost.", "Leave", "Keep playing", model::backTraining, { confirm = false }, !model.busy)
@@ -119,7 +121,7 @@ internal fun TrainingPlayer(model: StagingModel, run: TrainingRun, leave: () -> 
                 model.busy -> "Saving your round…"
                 else -> "Your round hasn’t been saved yet."
             }, style = MaterialTheme.typography.headlineSmall, align = TextAlign.Center)
-            if (empty) { if (model.playerTab != PlayerTab.Weekly) GameButton(model::backTraining, big = true) { Text("Try again") } }
+            if (empty) { if (model.playerTab != PlayerTab.Weekly) GameButton(model::replayTraining, enabled = !model.busy, big = true) { Text("Try again") } }
             else if (!model.busy) GameButton(model::finishTraining, big = true) { Text("Retry save") }
             if (!model.busy) GameLink("Leave", leave)
         }
@@ -179,13 +181,23 @@ private fun TrainingResult(model: StagingModel, run: TrainingRun, result: JSONOb
             result.optBoolean("under_review") -> "Sent to your teacher for review."
             result.opt("saved") == false -> result.optString("message", "Score not saved")
             else -> "Round saved."
-        }).joinToString("\n")) {
+        }).joinToString("\n"), gain = model.gain) {
         if (run.config.assignment?.homework == true && result.opt("saved") != false) {
             if (run.credited) GamePanel(tone = Tone.Leaf) { Text("Homework credited", style = MaterialTheme.typography.titleMedium) }
             else if (!model.busy) GameButton(model::retryCredit, Modifier.fillMaxWidth(), tone = Tone.Gold) { Text("Retry homework credit") }
         }
-        GameButton(model::backTraining, Modifier.fillMaxWidth(), enabled = !model.busy, big = true) {
-            Text(if (run.config.assignment != null) "Back to Home" else "Play again")
+        val task = run.config.assignment
+        val next = model.dashboard?.nextUp()?.takeIf { task != null && it.id != task.id }
+        when {
+            task == null -> GameButton(model::replayTraining, Modifier.fillMaxWidth(), enabled = !model.busy, big = true) { Text("Play again") }
+            // The big button waits for the count, so it never changes under a thumb.
+            model.counting -> GameButton({}, Modifier.fillMaxWidth(), enabled = false, big = true) { Text("Counting your beads…") }
+            next != null -> GameButton({ model.startNext(next) }, Modifier.fillMaxWidth(), enabled = !model.busy, big = true) {
+                Text("Next: ${next.title}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            else -> GameButton(model::backTraining, Modifier.fillMaxWidth(), enabled = !model.busy, big = true) { Text("Back to Home") }
         }
+        if (task == null || next != null || model.counting) GameLink(if (task == null) "Change settings" else "Back to Home", model::backTraining,
+            Modifier.align(Alignment.CenterHorizontally), !model.busy, Color.White)
     }
 }

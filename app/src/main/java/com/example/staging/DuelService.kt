@@ -280,6 +280,12 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
         }
     }
 
+    /** The student's XP and coins right now. */
+    fun totals(): Totals {
+        val xp = JSONObject(authorized("$project/rest/v1/rpc/my_xp_summary", JSONObject().put("p_student", studentId)))
+        return Totals(xp.optInt("lifetime_xp", xp.optInt("total_xp")), shop("load", "").getJSONObject("coins").getInt("balance"))
+    }
+
     fun studentHome(): StudentHome {
         val student = JSONObject().put("p_student", studentId)
         fun read(name: String, args: JSONObject = JSONObject()): String? = try {

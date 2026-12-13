@@ -1,6 +1,8 @@
 package com.example.staging
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.*
+import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -24,6 +26,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -199,7 +202,7 @@ internal fun Countdown(seconds: Long, tip: String) {
  */
 @Composable
 internal fun ResultStage(title: String, score: String, stars: Int?, facts: List<Pair<String, String>>, cheer: Boolean, key: Any,
-    note: String = "", more: @Composable ColumnScope.() -> Unit = {}, actions: @Composable ColumnScope.() -> Unit) {
+    note: String = "", gain: RoundGain? = null, more: @Composable ColumnScope.() -> Unit = {}, actions: @Composable ColumnScope.() -> Unit) {
     val feel = rememberGameFeel()
     LaunchedEffect(key) { if (cheer) feel.play(Fx.Win) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -224,10 +227,39 @@ internal fun ResultStage(title: String, score: String, stars: Int?, facts: List<
                     }
                 }
             }
+            GainRow(gain)
             Spacer(Modifier.height(16.dp))
             Column(Modifier.widthIn(max = 460.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) { actions(); more() }
             Spacer(Modifier.height(20.dp))
         }
+    }
+}
+
+internal data class Totals(val xp: Int, val coins: Int)
+internal class Purse { var before: Totals? = null }
+internal data class RoundGain(val xp: Int, val coins: Int)
+
+/** The XP and coins this round really added. Its space is kept free, so the buttons below never move when the totals arrive. */
+@Composable
+private fun GainRow(gain: RoundGain?) = Box(Modifier.padding(top = 14.dp).heightIn(min = 50.dp), contentAlignment = Alignment.Center) {
+    androidx.compose.animation.AnimatedVisibility(gain != null && (gain.xp > 0 || gain.coins > 0), enter = scaleIn(spring(.5f, 300f))) {
+        val won = gain ?: return@AnimatedVisibility
+        val feel = rememberGameFeel()
+        LaunchedEffect(won) { feel.play(Fx.Coin) }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (won.xp > 0) GainPill("+${won.xp} XP", "${won.xp} XP earned") { StarArt(it) }
+            if (won.coins > 0) GainPill("+${won.coins}", "${won.coins} coins earned") { CoinArt(it) }
+        }
+    }
+}
+
+@Composable
+private fun GainPill(text: String, label: String, art: @Composable (Modifier) -> Unit) {
+    Row(Modifier.clip(CircleShape).background(Tone.Night.face).padding(horizontal = 18.dp, vertical = 10.dp)
+        .clearAndSetSemantics { contentDescription = label },
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        art(Modifier.size(26.dp))
+        Text(text, color = Play.Gold, style = MaterialTheme.typography.titleLarge)
     }
 }
 

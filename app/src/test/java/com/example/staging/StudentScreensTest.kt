@@ -220,8 +220,42 @@ class StudentScreensTest {
         tap("Finish and save")
         sees("1 of 1"); shot("10-result")
         assertEquals("[\"158\"]", FakeTrendz.calls.last { it.first == "drill:submit" }.second.getJSONArray("answers").toString())
+        val first = model.trainingRun
         tap("Play again")
+        assertTrue(model.trainingRun !== first && model.trainingRun?.result == null)
+        // Time runs out with nothing typed: leaving asks nothing, because nothing is lost.
+        settle(64_000)
+        sees("No answers this time")
+        tap("Leave")
         assertNull(model.trainingRun)
+    }
+
+    @Test fun resultShowsWhatTheRoundAdded() {
+        open()
+        model.openArena(); settle()
+        model.configureTraining(PracticeMode.Basics); settle()
+        tap("Start round"); settle(3500)
+        "158".forEach { tap("$it") }
+        tap("GO")
+        on("my_xp_summary", """{"lifetime_xp":1866,"total_xp":1866,"season_xp":646,"tier":{"name":"Silver","floor":500,"next_floor":1000}}""")
+        tap("Finish and save"); settle()
+        rule.onNodeWithContentDescription("26 XP earned").assertExists()
+        rule.onNodeWithContentDescription("coins earned", substring = true).assertDoesNotExist()
+        shot("10b-result-earned")
+    }
+
+    @Test fun missionLeadsToTheNextOne() {
+        open()
+        val missions = JSONArray("""[{"task_id":"m1","task_title":"First round","task_section":"basics","task_category_id":"c1","done":false},
+            {"task_id":"m2","task_title":"Second round","task_section":"basics","task_category_id":"c2","done":false}]""").records()
+        on("todo_for", JSONArray(missions).toString())
+        model.startAssignment(Assignment(missions[0], false)); settle(3500)
+        "158".forEach { tap("$it") }
+        tap("GO")
+        on("todo_for", JSONArray(listOf(JSONObject(missions[0].toString()).put("done", true), missions[1])).toString())
+        tap("Finish and save"); settle()
+        tap("Next: Second round")
+        assertEquals("m2", model.trainingRun?.config?.assignment?.id)
     }
 
     @Test fun flashRound() {
@@ -285,8 +319,17 @@ class StudentScreensTest {
         on("drill:journey_submit", """{"kind":"boss","passed":true,"correct":2,"total":2,"percent":100,"review":[]}""")
         open(1500)
         model.openPage(PlayerTab.Journey); model.journey(); settle(); sees("Abacus Atoll"); shot("24-journey")
+        sees("Play 2 more in the Arena")
+        rule.onNodeWithText("4").performScrollTo().performClick(); settle()
+        sees("Play 3 more in the Arena")
+        ShadowDialog.getLatestDialog().dismiss(); settle()
         model.startJourney("boss"); settle(); shot("25-journey-round")
         model.finishJourney(requireNotNull(model.expedition)); settle(1500); sees("Boss beaten!"); shot("26-journey-result")
+        for ((percent, words) in listOf(10 to "Not this time", 60 to "So close!")) {
+            on("drill:journey_submit", """{"kind":"oral","passed":false,"correct":${percent / 10},"total":10,"percent":$percent,"pass_percent":70,"review":[]}""")
+            model.journey(); settle(); model.startJourney("oral"); settle()
+            model.finishJourney(requireNotNull(model.expedition)); settle(1500); sees(words)
+        }
     }
 
     @Test fun rewards() {

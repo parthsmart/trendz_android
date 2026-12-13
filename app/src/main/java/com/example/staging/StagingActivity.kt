@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.*
@@ -25,7 +26,9 @@ import org.json.JSONObject
 class StagingActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // Every page is dark, so the clock and battery are always light.
+        val bars = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        enableEdgeToEdge(bars, bars)
         GameSounds.warmUp(this)
         setContent { TrendzTrackerTheme { StagingDuels() } }
     }
@@ -176,6 +179,7 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
         if (expedition != null) return@task
         val body = JSONObject().put("action", "journey_start").put("kind", kind)
         expedition = JourneyRun(withContext(Dispatchers.IO) { service.journeyRound(body) }.put("kind", kind))
+        openPurse()
     }
 
     internal fun finishJourney(run: JourneyRun) = task {
@@ -183,6 +187,7 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
         val body = run.submission()
         journeyResult = withContext(Dispatchers.IO) { service.journeyRound(body) }
         expedition = null
+        countPurse()
     }
 
     internal fun leaveJourney() {
@@ -392,6 +397,14 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
         trainingRun = TrainingRun(config, data, SystemClock.elapsedRealtime())
         training = TrainingOptions(mode, emptyMap())
         arena = emptyList()
+        openPurse()
+    }
+
+    /** Goes from a finished mission straight to the next one. */
+    internal fun startNext(item: Assignment) {
+        if (busy) return
+        backTraining()
+        startAssignment(item)
     }
 
     internal fun submitPaper(item: Assignment) = task {
@@ -408,6 +421,15 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
         if (trainingRun != null || training?.choices?.containsKey(config.key) != true) return@task
         val data = withContext(Dispatchers.IO) { service.beginTraining(config) }
         trainingRun = TrainingRun(config, data, SystemClock.elapsedRealtime())
+        openPurse()
+    }
+
+    /** Starts a fresh round with the same settings. */
+    internal fun replayTraining() = task {
+        val old = trainingRun ?: return@task
+        val data = withContext(Dispatchers.IO) { service.beginTraining(old.config) }
+        trainingRun = TrainingRun(old.config, data, SystemClock.elapsedRealtime())
+        openPurse()
     }
 
     internal var tests by mutableStateOf(emptyList<JSONObject>())
@@ -441,7 +463,7 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
             return@task
         }
         run.result = withContext(Dispatchers.IO) { service.saveTraining(run) }
-        creditRun(run)
+        try { creditRun(run) } finally { countPurse() }
     }
 
     private suspend fun creditRun(run: TrainingRun) {
@@ -487,6 +509,7 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
         if (rush != null) return@task
         val start = withContext(Dispatchers.IO) { service.startRush(config) }
         rush = RushSprint(start, SystemClock.elapsedRealtime())
+        openPurse()
     }
 
     fun finishRush() = task {
@@ -494,6 +517,7 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
         if (run.result != null) return@task
         run.ended = true
         run.result = withContext(Dispatchers.IO) { service.submitRush(run) }
+        countPurse()
     }
 
     fun leaveRush() {
@@ -534,6 +558,50 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
         catch (e: CancellationException) { throw e }
         catch (_: Exception) { "Couldn’t open this record. Refresh the inbox and try again." }
     }
+
+    /** What the last round really added, read back from the server. Null until it is known. */
+    internal var gain by mutableStateOf<RoundGain?>(null)
+        private set
+    /** True while the totals are being read after a round. */
+    internal var counting by mutableStateOf(false)
+        private set
+    private var purse: Purse? = null
+
+    /** Notes the student's XP and coins while a round counts down. */
+    private fun openPurse() {
+        val account = service
+        val mine = Purse()
+        purse = mine
+        gain = null
+        counting = false
+        viewModelScope.launch {
+            requests.withLock {
+                if (purse === mine && account === service) mine.before = withContext(Dispatchers.IO) { readTotals(account) }
+            }
+        }
+    }
+
+    /** Reads the totals again after a saved round. It never holds up the result page. */
+    private fun countPurse() {
+        val account = service
+        val mine = purse ?: return
+        counting = true
+        viewModelScope.launch {
+            try { requests.withLock {
+                if (purse !== mine || account !== service) return@withLock
+                val before = mine.before
+                val (next, after) = withContext(Dispatchers.IO) {
+                    runCatching { account.studentHome() }.getOrNull() to readTotals(account)
+                }
+                if (purse !== mine || account !== service) return@withLock
+                if (before != null && after != null) gain = RoundGain((after.xp - before.xp).coerceAtLeast(0), (after.coins - before.coins).coerceAtLeast(0))
+                after?.let { coins = it.coins }
+                next?.let { showDashboard(it) }
+            } } finally { if (purse === mine) counting = false }
+        }
+    }
+
+    private fun readTotals(account: DuelService): Totals? = runCatching { account.totals() }.getOrNull()
 
     internal suspend fun refreshDashboard() {
         val account = service
@@ -725,6 +793,9 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
         dashboard = null
         coins = null
         celebration = null
+        purse = null
+        gain = null
+        counting = false
         arena = null
         if (arena?.isEmpty() == true) arena = null
         mainMenu = null
