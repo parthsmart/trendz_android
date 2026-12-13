@@ -109,7 +109,7 @@ internal fun PlayerScreen(model: StagingModel, tab: PlayerTab) {
         tab == PlayerTab.Badges -> BadgeWall(current)
         tab == PlayerTab.Profile -> {
             PersonalProfile(current)
-            MoreForMe(model, current.optBoolean("fees_on"))
+            MoreForMe(model, current)
         }
         else -> Standings(current, tab == PlayerTab.League, model.dashboard?.level, board)
     }

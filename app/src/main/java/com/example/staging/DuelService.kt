@@ -288,6 +288,8 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
             else -> JSONObject(authorized(rpc + "my_profile", JSONObject().put("p_student", studentId)))
                 .also { require(it.getJSONObject("profile").getString("id") == studentId) }
                 .put("fees_on", featureAllowed("fees"))
+                .put("progress_on", featureAllowed("progress"))
+                .put("skills_on", featureAllowed("weak_spot_drills"))
         }
     }
 

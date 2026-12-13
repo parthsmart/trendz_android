@@ -25,7 +25,7 @@ internal fun SiteRoom(visit: SiteVisit, exit: () -> Unit) {
     var failed by remember { mutableStateOf(false) }
     BackHandler { confirm = true }
     GameTheme {
-        if (confirm) GameConfirm("Leave ${visit.title}?", "You can come back from the Me tab.", "Leave", "Stay", exit, { confirm = false })
+        if (confirm) GameConfirm("Leave ${visit.title}?", "You can open it again any time.", "Leave", "Stay", exit, { confirm = false })
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.safeDrawingPadding().imePadding()) {
                 Box(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) { GameTitleBar(visit.title, { confirm = true }) }

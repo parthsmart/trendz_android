@@ -320,8 +320,13 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
     internal var practice by mutableStateOf<Pair<PracticeMode, JSONObject>?>(null)
         private set
 
+    internal var arenaSite by mutableStateOf<List<SiteGame>>(emptyList())
+        private set
+
     fun openArena() = task {
-        arena = withContext(Dispatchers.IO) { practiceModes(service.practiceAccess()) }
+        val access = withContext(Dispatchers.IO) { service.practiceAccess() }
+        arenaSite = withContext(Dispatchers.IO) { siteGames(access, service.featureAllowed("oral_rounds")) }
+        arena = practiceModes(access)
     }
 
     internal fun practice(mode: PracticeMode) = task {

@@ -108,3 +108,17 @@ class AbacusRulesTest {
         repeat(200) { assertTrue(targetNumber(1, true, random) in 0..99) }
     }
 }
+
+class SiteGamesTest {
+    private fun access(settings: JSONObject) = JSONObject().put("ok", true).put("settings", settings)
+
+    @Test fun followsTheWebsiteMenuRule() {
+        assertEquals(listOf(SiteGame.Calling, SiteGame.Simple), siteGames(access(JSONObject()), true))
+        assertEquals(listOf(SiteGame.Simple), siteGames(access(JSONObject()), false))
+        val closed = JSONObject().put("oral_rounds", JSONObject().put("allowed", false))
+            .put("simple_practice", JSONObject().put("activities", JSONArray()))
+        assertEquals(emptyList<SiteGame>(), siteGames(access(closed), true))
+        val noDigits = JSONObject().put("oral_rounds", JSONObject().put("digits", JSONArray()))
+        assertEquals(listOf(SiteGame.Simple), siteGames(access(noDigits), true))
+    }
+}

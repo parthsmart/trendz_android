@@ -176,9 +176,16 @@ internal fun accessRows(settings: JSONObject?): List<AccessRow> {
 // ---------------------------------------------------------------------------
 
 @Composable
-internal fun MoreForMe(model: StagingModel, feesOn: Boolean) {
+internal fun MoreForMe(model: StagingModel, flags: JSONObject) {
+    val feesOn = flags.optBoolean("fees_on")
     GameHeading("More for you")
     GamePanel(padding = PaddingValues(6.dp), spacing = 0.dp) {
+        if (flags.optBoolean("progress_on")) MoreRow(Icons.Rounded.Insights, "Progress", "Score sheet, attendance and resources", !model.busy) {
+            model.openSite("Progress", "/pages/progress.html")
+        }
+        if (flags.optBoolean("skills_on")) MoreRow(Icons.Rounded.Healing, "Fix my weak spots", "Short drills on what you miss most", !model.busy) {
+            model.openSite("Fix my weak spots", "/pages/skills.html")
+        }
         MoreRow(Icons.Rounded.Videocam, "Live classes", "Join your teacher’s class", !model.busy) { model.playerPage(PlayerTab.Classes) }
         if (feesOn) MoreRow(Icons.Rounded.CurrencyRupee, "Fees", "See if your fee is paid", !model.busy) { model.playerPage(PlayerTab.Fees) }
         MoreRow(Icons.Rounded.ManageAccounts, "Account", "Your details, sounds and sign out", !model.busy) { model.playerPage(PlayerTab.Account) }

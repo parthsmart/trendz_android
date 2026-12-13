@@ -4,6 +4,9 @@ import android.net.Uri
 import android.webkit.*
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Calculate
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -46,6 +49,25 @@ internal fun practiceModes(access: JSONObject): List<PracticeMode> {
     }
 }
 
+/** Website practice pages the app opens as they are: their grading and sounds live on the server and the page. */
+internal enum class SiteGame(val title: String, val hint: String, val path: String) {
+    Calling("Calling Rounds", "Listen to the numbers and answer", "/pages/oral-rounds.html"),
+    Simple("Simple", "Quick sums, one step at a time", "/pages/simple.html"),
+}
+
+private fun JSONObject.listEmpty(key: String) = optJSONArray(key)?.length() == 0
+
+/** Same rule as the website's menu: a game shows unless switched off or left with nothing to play. */
+internal fun siteGames(access: JSONObject, callingOn: Boolean): List<SiteGame> {
+    val settings = access.optJSONObject("settings") ?: JSONObject()
+    val oral = settings.optJSONObject("oral_rounds")
+    val simple = settings.optJSONObject("simple_practice")
+    return buildList {
+        if (callingOn && oral?.opt("allowed") != false && oral?.listEmpty("operations") != true && oral?.listEmpty("digits") != true) add(SiteGame.Calling)
+        if (simple?.opt("allowed") != false && simple?.listEmpty("activities") != true) add(SiteGame.Simple)
+    }
+}
+
 @Composable
 internal fun PracticeArena(model: StagingModel) {
     model.mainMenu?.let { MainRoundScreen(model, it); return }
@@ -56,7 +78,7 @@ internal fun PracticeArena(model: StagingModel) {
     BackHandler { model.closePractice() }
     val modes = model.arena.orEmpty()
     GameTitleBar("Practice Arena", refresh = model::openArena, refreshEnabled = !model.busy)
-    if (modes.isEmpty()) GameEmpty("Nothing unlocked yet", "Ask your teacher to check your practice access.")
+    if (modes.isEmpty() && model.arenaSite.isEmpty()) GameEmpty("Nothing unlocked yet", "Ask your teacher to check your practice access.")
     modes.forEach { mode ->
         GamePanel(tone = when (mode) {
             PracticeMode.Basics -> Tone.Leaf
@@ -81,6 +103,7 @@ internal fun PracticeArena(model: StagingModel) {
             }
         }
     }
+    SiteGameTiles(model)
 }
 
 private val origin = Backend.api
@@ -146,5 +169,22 @@ internal fun PracticeRoom(mode: PracticeMode, session: JSONObject, exit: () -> U
             })
         }
     }
+    }
+}
+
+@Composable
+internal fun SiteGameTiles(model: StagingModel) {
+    if (model.arenaSite.isEmpty()) return
+    GameHeading("More practice")
+    model.arenaSite.forEach { game ->
+        GamePanel(tone = if (game == SiteGame.Calling) Tone.Gold else Tone.Paper, onClick = { model.openSite(game.title, game.path) }, enabled = !model.busy) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Icon(if (game == SiteGame.Calling) Icons.Rounded.RecordVoiceOver else Icons.Rounded.Calculate, null, Modifier.size(56.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(game.title, style = MaterialTheme.typography.headlineSmall)
+                    Text(game.hint)
+                }
+            }
+        }
     }
 }
