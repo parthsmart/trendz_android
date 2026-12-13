@@ -292,12 +292,20 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
                 JSONObject().put("p_board", board).put("p_period", period).put("p_limit", 10)
                     .put("p_level", JSONObject.NULL).put("p_scope", "level"))))
             PlayerTab.League -> JSONObject(authorized(rpc + "league_board", JSONObject()))
-            else -> JSONObject(authorized(rpc + "my_profile", JSONObject().put("p_student", studentId)))
-                .also { require(it.getJSONObject("profile").getString("id") == studentId) }
-                .put("fees_on", featureAllowed("fees") && feesConfigured())
-                .put("my_avatar", myAvatar() ?: JSONObject.NULL)
-                .put("progress_on", featureAllowed("progress"))
-                .put("skills_on", featureAllowed("weak_spot_drills"))
+            else -> {
+                val pool = java.util.concurrent.Executors.newFixedThreadPool(6)
+                try {
+                    fun <T> later(block: () -> T) = pool.submit(java.util.concurrent.Callable { block() })
+                    val fees = later { featureAllowed("fees") && feesConfigured() }
+                    val progress = later { featureAllowed("progress") }
+                    val skills = later { featureAllowed("weak_spot_drills") }
+                    val avatar = later { myAvatar() }
+                    JSONObject(authorized(rpc + "my_profile", JSONObject().put("p_student", studentId)))
+                        .also { require(it.getJSONObject("profile").getString("id") == studentId) }
+                        .put("fees_on", fees.get()).put("progress_on", progress.get()).put("skills_on", skills.get())
+                        .put("my_avatar", avatar.get() ?: JSONObject.NULL)
+                } finally { pool.shutdown() }
+            }
         }
     }
 
