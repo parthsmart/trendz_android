@@ -357,7 +357,7 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
     }
 
     /** Everything the home screen shows. The ~20 reads are independent, so they run side by side. */
-    fun studentHome(): StudentHome {
+    fun studentHome(early: (StudentHome) -> Unit = {}): StudentHome {
         val student = JSONObject().put("p_student", studentId)
         fun read(name: String, args: JSONObject = JSONObject()): String? = try {
             authorized("$project/rest/v1/rpc/$name", args)
@@ -381,6 +381,11 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
             val board = later { read("daily_challenge_board") }
             val starsOn = later { featureAllowed("dash_stars") }
             val stars = later { read("star_of_month") }
+            val streakEarly = runCatching { streakRaw.get()?.let { if (it.trimStart().startsWith("[")) JSONArray(it).optJSONObject(0) else JSONObject(it) } }.getOrNull()
+            runCatching {
+                early(StudentHome(xp.get()?.let { JSONObject(it) }, arena.get()?.let { JSONObject(it).optJSONObject("league") },
+                    todo.get()?.let { JSONArray(it) }, null, null, streakEarly))
+            }
             val level = social.get()?.let { runCatching { JSONObject(it).field("level") }.getOrNull() }
             val homework = later { try { homework(level) } catch (_: IOException) { null } }
             raceStyle = extras.get()?.let {

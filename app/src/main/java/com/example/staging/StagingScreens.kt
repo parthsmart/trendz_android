@@ -127,7 +127,7 @@ internal fun GameShell(model: StagingModel) {
                             GamePage(model)
                         }
                     }
-                    if (tab != null) GameTabBar(tab, !model.busy, model::switchTab)
+                    if (tab != null) GameTabBar(tab, true, model::switchTab)
                 }
                 if (model.busy) LinearProgressIndicator(Modifier.fillMaxWidth()
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).height(4.dp), color = Play.Gold, trackColor = Color.Transparent)

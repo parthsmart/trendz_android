@@ -27,7 +27,9 @@ import org.json.JSONObject
 
 internal data class StudentHome(val xp: JSONObject?, val league: JSONObject?, val tasks: JSONArray?, val rush: JSONArray?, val level: String? = null,
     val streak: JSONObject? = null, val homework: List<Assignment>? = null, val abacus: Boolean = false,
-    val challenge: JSONObject? = null, val challengeBoard: JSONArray? = null, val stars: JSONObject? = null)
+    val challenge: JSONObject? = null, val challengeBoard: JSONArray? = null, val stars: JSONObject? = null,
+    /** XP and missions arrived; the rest of the home is still on its way. */
+    val partial: Boolean = false)
 
 internal fun tierFraction(points: Int, floor: Int, next: Int): Float =
     if (next <= floor) 1f else ((points - floor).toFloat() / (next - floor)).coerceIn(0f, 1f)
@@ -103,7 +105,7 @@ internal fun StudentGameHome(model: StagingModel) {
     }
     LiveLobby(model)
     if (home != null) MissionPanel(model, home)
-    if (home != null && (home.xp == null || home.tasks == null || home.streak == null))
+    if (home != null && !home.partial && (home.xp == null || home.tasks == null || home.streak == null))
         GamePanel(tone = Tone.Sand) { Text("Some of your progress didn’t load. Trying again automatically.") }
 
     GameHeading("Games and more")
@@ -124,7 +126,7 @@ internal fun StudentGameHome(model: StagingModel) {
     if (home?.challenge != null) ChallengePanel(model, home.challenge, home.challengeBoard)
     LeaguePanel(model, home)
     if (home?.stars != null) StarsPanel(home.stars)
-    if (home != null) HomeworkPanel(model, home.homework)
+    if (home != null && !home.partial) HomeworkPanel(model, home.homework)
 }
 
 @Composable

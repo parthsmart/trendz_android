@@ -75,7 +75,11 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
             try { requests.withLock { block() } }
             catch (e: CancellationException) { throw e }
             catch (e: Exception) { error = friendlyError(e) }
-            finally { busy = false }
+            finally {
+                busy = false
+                // A tab tapped while this was running opens now: the latest tap wins.
+                pendingTab?.let { pendingTab = null; switchTab(it) }
+            }
         }
     }
 
@@ -207,9 +211,13 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
 
     internal fun dismissCelebration() { celebration = null }
 
+    private var homeLoadedAt = 0L
+    private var homeLoading: kotlinx.coroutines.Deferred<Unit>? = null
+
     private fun showDashboard(next: StudentHome) {
         celebration = celebrationFor(dashboard, next) ?: celebration
         dashboard = next
+        homeLoadedAt = SystemClock.elapsedRealtime()
     }
 
     /** Latest coin balance seen from the store or rewards; shown on the Play banner. */
@@ -227,8 +235,10 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Bottom-bar navigation between the five top-level places. */
+    private var pendingTab: GameTab? = null
+
     internal fun switchTab(tab: GameTab) {
-        if (busy) return
+        if (busy) { pendingTab = tab; return }
         error = ""
         showInbox = false
         mainHomework = null
@@ -311,7 +321,7 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
     internal fun closeSite() {
         site = null
         // A daily challenge or a game played on the page may have changed XP and missions.
-        viewModelScope.launch { runCatching { refreshDashboard() } }
+        viewModelScope.launch { runCatching { refreshDashboard(force = true) } }
     }
 
     internal suspend fun playerData(tab: PlayerTab, board: String, period: String) = requests.withLock {
@@ -650,17 +660,31 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
 
     private fun readTotals(account: DuelService): Totals? = runCatching { account.totals() }.getOrNull()
 
-    internal suspend fun refreshDashboard() {
+    /**
+     * Reloads the home data. It runs in the model's own scope, so leaving the Play tab mid-load keeps the result,
+     * and outside the request lock, so tabs and games don't wait for it. A load that just finished, or one already
+     * running, is reused instead of starting another.
+     */
+    internal suspend fun refreshDashboard(force: Boolean = false) {
+        if (!force && SystemClock.elapsedRealtime() - homeLoadedAt < 15_000 && dashboard != null) return
+        val running = homeLoading?.takeIf { it.isActive }
+        if (running != null) { running.await(); return }
         val account = service
-        // Runs in the model's own scope: leaving the Play tab mid-load no longer throws the results away.
-        viewModelScope.async {
-            requests.withLock {
-                if (account !== service || !watchDuels || social != null || showInbox) return@withLock
-                val updated = withContext(Dispatchers.IO) { account.studentHome() }
-                if (account === service) showDashboard(updated)
-                syncNotices()
-            }
-        }.await()
+        if (!watchDuels || social != null || showInbox) return
+        val load = viewModelScope.async {
+            try {
+                // On the very first load, XP and missions show as soon as they arrive; the rest fills in after.
+                val updated = withContext(Dispatchers.IO) {
+                    account.studentHome { early ->
+                        viewModelScope.launch { if (dashboard == null && account === service && signedIn) dashboard = early.copy(partial = true) }
+                    }
+                }
+                if (account === service && signedIn) showDashboard(updated)
+                requests.withLock { if (account === service) syncNotices() }
+            } finally { homeLoading = null }
+        }
+        homeLoading = load
+        load.await()
     }
     var lobby by mutableStateOf<JSONObject?>(null)
         private set
