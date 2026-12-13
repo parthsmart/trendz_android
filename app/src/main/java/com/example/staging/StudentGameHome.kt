@@ -233,6 +233,7 @@ internal fun SettingsDialog(model: StagingModel, close: () -> Unit) {
                 Switch(on, { on = it; GameSounds.setMuted(context, !it) })
             }
             GameButton({ close(); model.signOut() }, Modifier.fillMaxWidth(), enabled = !model.busy, tone = Tone.Sand) { Text("Sign out") }
+            PrivacyLink(Modifier.align(Alignment.CenterHorizontally))
         }
     }, confirmButton = { GameButton(close, tone = Tone.Leaf) { Text("Done") } })
 }

@@ -201,7 +201,13 @@ class StudentScreensTest {
 
     @Test fun home() { open(); sees("Flash numbers"); shot("02-home") }
     @Test fun homeTall() { open(2300); sees("Workbook page 14"); shot("03-home-all") }
-    @Test fun settings() { open(); tap("Settings"); shot("04-settings") }
+    @Test fun settings() { open(); tap("Settings"); opensPrivacyPolicy(); shot("04-settings") }
+    @Test fun privacyPolicyBeforeSignIn() { open(signedIn = false); opensPrivacyPolicy() }
+
+    private fun opensPrivacyPolicy() {
+        tap("Privacy policy")
+        assertEquals(PRIVACY_URL, shadowOf(rule.activity).nextStartedActivity?.dataString)
+    }
 
     @Test fun arenaAndTimedRound() {
         open()

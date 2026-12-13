@@ -21,6 +21,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -141,6 +142,17 @@ internal fun GameLink(text: String, onClick: () -> Unit, modifier: Modifier = Mo
     TextButton({ feel.play(Fx.Tap); onClick() }, modifier, enabled, colors = ButtonDefaults.textButtonColors(contentColor = color, disabledContentColor = color.copy(alpha = .5f))) {
         Text(text, style = MaterialTheme.typography.titleSmall)
     }
+}
+
+/** Opens the privacy policy in the phone's browser. */
+@Composable
+internal fun PrivacyLink(modifier: Modifier = Modifier) {
+    val browser = LocalUriHandler.current
+    var failed by remember { mutableStateOf(false) }
+    // A phone with no browser throws here; show the address instead.
+    GameLink(if (failed) PRIVACY_URL else "Privacy policy", {
+        try { browser.openUri(PRIVACY_URL) } catch (_: RuntimeException) { failed = true }
+    }, modifier)
 }
 
 @Composable

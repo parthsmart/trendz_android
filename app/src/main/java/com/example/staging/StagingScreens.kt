@@ -186,6 +186,7 @@ private fun SignIn(model: StagingModel) {
         GameButton({ enter() }, Modifier.fillMaxWidth(), enabled = ready, big = true) { Text(if (model.busy) "Opening…" else "Let’s go") }
         Text("Ask your teacher if you don’t know your student ID.", Modifier.fillMaxWidth(), color = Play.InkSoft,
             style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+        PrivacyLink(Modifier.align(Alignment.CenterHorizontally))
     }
     if (Backend.label.isNotBlank()) GameTag(Backend.label, color = Tone.Night.face, ink = Color.White)
 }
