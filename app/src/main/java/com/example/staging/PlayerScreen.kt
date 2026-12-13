@@ -38,7 +38,7 @@ internal fun rankText(rank: Int, size: Int, level: String?): String {
 }
 
 private val boards = linkedMapOf("xp" to "XP", "points" to "Points", "practice_days" to "Practice days",
-    "streak" to "Streak", "todo" to "Daily tasks")
+    "streak" to "Streak", "todo" to "Daily tasks", "weekly_test" to "Weekly tests")
 
 @Composable
 internal fun PlayerScreen(model: StagingModel, tab: PlayerTab) {
@@ -106,7 +106,7 @@ internal fun PlayerScreen(model: StagingModel, tab: PlayerTab) {
     when {
         failed -> GameEmpty("This page didn’t load", "Tap refresh to try again.")
         current == null -> GameLoading()
-        tab == PlayerTab.Badges -> BadgeWall(current)
+        tab == PlayerTab.Badges -> BadgeWall(current, model)
         tab == PlayerTab.Profile -> {
             PersonalProfile(current)
             MoreForMe(model, current)
@@ -134,13 +134,13 @@ private fun Standings(data: JSONObject, league: Boolean, level: String?, board: 
         val value = row.field(if (league) "xp" else "value")
         val zone = if (league) row.field("zone") else ""
         BoardRow(rankText(rank, if (league && row.optBoolean("is_me")) rows.size else 0, level), rank, row.field("display_name").ifBlank { "Student" },
-            if (league || board == "xp") "$value XP" else value, me,
+            if (league || board == "xp") "$value XP" else if (board == "weekly_test") "$value pts" else value, me,
             if (zone == "up") "Moving up" else if (me && zone == "down") "Earn XP to stay" else "", row.field("avatar_path").ifBlank { null })
     }
 }
 
 @Composable
-private fun BadgeWall(data: JSONObject) {
+private fun BadgeWall(data: JSONObject, model: StagingModel) {
     val badges = data.optJSONArray("badges")?.records().orEmpty().sortedBy { it.field("earned_at").isBlank() }
     val earned = badges.count { it.field("earned_at").isNotBlank() }
     GamePanel(tone = Tone.Brass) {
@@ -162,6 +162,9 @@ private fun BadgeWall(data: JSONObject) {
                     Text(badge.field("name"), style = MaterialTheme.typography.titleMedium)
                     Text(badge.field("description"), style = MaterialTheme.typography.bodySmall)
                     if (won) Text("Earned ${shortDay(date)}", color = Play.Leaf, style = MaterialTheme.typography.labelMedium)
+                    if (won && badge.field("category") in setOf("rank", "award", "league")) GameLink("Certificate", {
+                        model.openSite("Certificate", "/pages/certificate.html?badge=" + android.net.Uri.encode(badge.field("key")))
+                    }, enabled = !model.busy, color = Play.Sea)
                 }
             }
             if (pair.size == 1) Spacer(Modifier.weight(1f))

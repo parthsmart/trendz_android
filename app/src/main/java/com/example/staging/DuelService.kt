@@ -281,7 +281,10 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
     fun playerData(tab: PlayerTab, board: String, period: String): JSONObject {
         val rpc = "$project/rest/v1/rpc/"
         return when (tab) {
-            PlayerTab.Ranks -> JSONObject().put("rows", JSONArray(authorized(rpc + "leaderboard",
+            PlayerTab.Ranks -> if (board == "weekly_test") JSONObject().put("rows", JSONArray(authorized(rpc + "weekly_test_leaderboard",
+                JSONObject().put("p_test", JSONObject.NULL).put("p_period", period).put("p_level", JSONObject.NULL)
+                    .put("p_limit", 10).put("p_scope", "level"))).records().map { it.put("value", it.opt("points")) }.let(::JSONArray))
+            else JSONObject().put("rows", JSONArray(authorized(rpc + "leaderboard",
                 JSONObject().put("p_board", board).put("p_period", period).put("p_limit", 10)
                     .put("p_level", JSONObject.NULL).put("p_scope", "level"))))
             PlayerTab.League -> JSONObject(authorized(rpc + "league_board", JSONObject()))
