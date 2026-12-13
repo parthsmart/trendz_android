@@ -54,22 +54,33 @@ internal fun PracticeArena(model: StagingModel) {
         return
     }
     BackHandler { model.closePractice() }
-    TextButton(model::closePractice, enabled = !model.busy) { Text("← Home") }
-    Text("Practice Arena", style = MaterialTheme.typography.headlineLarge)
     val modes = model.arena.orEmpty()
-    if (modes.isEmpty()) Text("No practice is unlocked yet. Ask your teacher to check your access.")
+    GameTitleBar("Practice Arena", refresh = model::openArena, refreshEnabled = !model.busy)
+    if (modes.isEmpty()) GameEmpty("Nothing unlocked yet", "Ask your teacher to check your practice access.")
     modes.forEach { mode ->
-        ElevatedCard({ if (mode == PracticeMode.Main) model.openMain() else model.configureTraining(mode) }, Modifier.fillMaxWidth(), enabled = !model.busy) {
-            Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(mode.title, style = MaterialTheme.typography.titleLarge)
-                    Text(mode.hint, style = MaterialTheme.typography.bodySmall)
+        GamePanel(tone = when (mode) {
+            PracticeMode.Basics -> Tone.Leaf
+            PracticeMode.Flash -> Tone.Bead
+            PracticeMode.Elements -> Tone.Sea
+            PracticeMode.Memory -> Tone.Brass
+            PracticeMode.Main -> Tone.Night
+        }, onClick = { if (mode == PracticeMode.Main) model.openMain() else model.configureTraining(mode) }, enabled = !model.busy) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                val art = Modifier.size(68.dp)
+                when (mode) {
+                    PracticeMode.Basics -> TabArt(GameTab.Arena, art)
+                    PracticeMode.Flash -> BoltArt(art)
+                    PracticeMode.Elements -> StarArt(art)
+                    PracticeMode.Memory -> ScrollArt(art)
+                    PracticeMode.Main -> TrophyArt(art)
                 }
-                Text("Open →", color = MaterialTheme.colorScheme.primary)
+                Column(Modifier.weight(1f)) {
+                    Text(mode.title, style = MaterialTheme.typography.headlineSmall)
+                    Text(mode.hint)
+                }
             }
         }
     }
-    TextButton(model::openArena, enabled = !model.busy) { Text("Refresh access") }
 }
 
 private val origin = Backend.api
@@ -92,19 +103,13 @@ internal fun PracticeRoom(mode: PracticeMode, session: JSONObject, exit: () -> U
     var confirm by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     BackHandler { confirm = true }
-    if (confirm) AlertDialog(onDismissRequest = { confirm = false },
-        title = { Text("Leave practice?") }, text = { Text("Unsaved answers may be lost.") },
-        confirmButton = { TextButton(exit) { Text("Leave") } },
-        dismissButton = { TextButton({ confirm = false }) { Text("Stay") } })
-    Surface(Modifier.fillMaxSize()) {
+    GameTheme {
+        if (confirm) GameConfirm("Leave practice?", "Unsaved answers may be lost.", "Leave", "Keep playing", exit, { confirm = false })
+        Surface(Modifier.fillMaxSize()) {
         Column(Modifier.safeDrawingPadding().imePadding()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton({ confirm = true }) { Text("← Arena") }
-                Text(mode.title, style = MaterialTheme.typography.titleMedium)
-            }
-            if (failed) {
-                Text("Couldn’t open practice. Return to the Arena and try again.")
-                Button(exit) { Text("Back to Arena") }
+            Box(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) { GameTitleBar(mode.title, { confirm = true }) }
+            if (failed) Box(Modifier.padding(16.dp)) {
+                GameEmpty("Practice didn’t open", "Go back to the Arena and try again.") { GameButton(exit) { Text("Back to Arena") } }
             } else AndroidView(modifier = Modifier.fillMaxWidth().weight(1f), factory = { context ->
                 WebView(context).apply {
                     settings.javaScriptEnabled = true
@@ -140,5 +145,6 @@ internal fun PracticeRoom(mode: PracticeMode, session: JSONObject, exit: () -> U
                 WebStorage.getInstance().deleteOrigin(origin)
             })
         }
+    }
     }
 }

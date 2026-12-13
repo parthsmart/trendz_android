@@ -4,16 +4,37 @@ import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Map
+import androidx.compose.material.icons.rounded.Place
+import androidx.compose.ui.graphics.vector.ImageVector
+import kotlin.math.sin
 import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
@@ -32,7 +53,7 @@ internal val islands = linkedMapOf(
     "Master" to "Master Mountain",
     "Grandmaster" to "Grandmaster Peak"
 )
-private val companions = linkedMapOf("owl" to "🦉", "bot" to "🤖", "dragon" to "🐉")
+private val companions = listOf("owl", "bot", "dragon")
 internal fun JSONObject.clearedStage() = optInt("done") >= optInt("rounds_needed", 1).coerceAtLeast(1)
 internal fun List<JSONObject>.bossReady() = isNotEmpty() && count { it.clearedStage() } >= minOf(5, size)
 
@@ -57,80 +78,145 @@ internal fun JourneyScreen(model: StagingModel) {
         }
     }
     BackHandler { leave() }
-    TextButton({ leave() }, enabled = !model.busy) { Text(if (run == null) "← Home" else "Leave round") }
-    if (confirm && run != null) {
-        AlertDialog(onDismissRequest = { confirm = false }, title = { Text("Leave this round?") },
-            text = { Text("Your answers will be lost. A boss attempt still counts.") },
-            confirmButton = { TextButton({ model.leaveJourney() }) { Text("Leave") } },
-            dismissButton = { TextButton({ confirm = false }) { Text("Keep playing") } })
-    }
+    if (confirm && run != null) GameConfirm("Leave this round?", "Your answers will be lost. A boss attempt still counts.", "Leave", "Keep playing",
+        { confirm = false; model.leaveJourney() }, { confirm = false })
     if (run != null) {
-        JourneyQuestions(model, run)
+        JourneyQuestions(model, run) { leave() }
         return
     }
     if (result != null) {
-        Text(if (result.optBoolean("passed")) "🎉 Round cleared!" else "Keep practising", style = MaterialTheme.typography.headlineMedium)
-        Text("${result.field("correct")} of ${result.field("total")} correct · ${result.field("percent")}%")
-        if (result.field("kind") == "boss" && result.optBoolean("passed")) Text("Your teacher reviews level changes.")
-        Button({ model.journey() }, enabled = !model.busy) { Text("Return to island") }
-        result.optJSONArray("review")?.records()?.filterNot { it.optBoolean("correct") }?.forEach {
-            Text("Q${it.field("n")} · Your answer ${it.field("given").ifBlank { "—" }} · Correct ${it.field("answer")}")
+        val passed = result.optBoolean("passed")
+        val boss = result.field("kind") == "boss"
+        val missed = result.optJSONArray("review")?.records()?.filterNot { it.optBoolean("correct") }.orEmpty()
+        ResultStage(if (!passed) "So close!" else if (boss) "Boss beaten!" else "Round cleared!", "${result.field("correct")} of ${result.field("total")}",
+            starsFor(result.optInt("correct"), result.optInt("total")), listOf("Score" to "${result.field("percent")}%"), passed, result,
+            if (passed && boss) "Your teacher reviews level changes." else if (!passed) "Look at the ones you missed, then try again." else "", more = {
+                if (missed.isNotEmpty()) GamePanel {
+                    Text("Questions to look at", style = MaterialTheme.typography.titleLarge)
+                    missed.forEach { Text("Question ${it.field("n")}: you wrote ${it.field("given").ifBlank { "nothing" }}, the answer is ${it.field("answer")}") }
+                }
+            }) {
+            GameButton({ model.journey() }, Modifier.fillMaxWidth(), enabled = !model.busy, big = true) { Text("Back to the map") }
         }
         return
     }
-    val world = model.island ?: return
+    val world = model.island ?: return GameLoading("Opening your map…")
     val level = world.field("level")
     val stages = world.optJSONArray("stages")?.records().orEmpty()
     val mascot = world.optJSONObject("mascot")?.field("kind")
-    val bounce by rememberInfiniteTransition(label = "Island").animateFloat(0f, -6f,
-        infiniteRepeatable(tween(1250), RepeatMode.Reverse), label = "Companion")
-    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-        Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(islands[level] ?: "My island", style = MaterialTheme.typography.headlineSmall)
-                Text("$level · ${stages.count { it.clearedStage() }} of ${stages.size} cleared")
+    val cleared = stages.count { it.clearedStage() }
+    GamePanel(tone = Tone.Night) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(islands[level] ?: "My journey", style = MaterialTheme.typography.headlineSmall)
+                Text(listOf(level, "$cleared of ${stages.size} stages cleared").filter { it.isNotBlank() }.joinToString(" · "))
+                if (stages.isNotEmpty()) GameBar(cleared.toFloat() / stages.size, color = Play.Gold, track = Color(0x40FFFFFF))
             }
-            Text(companions[mascot] ?: "🏝️", Modifier.offset(y = bounce.dp), fontSize = 44.sp)
-        }
-    }
-    Text("Choose your companion", style = MaterialTheme.typography.titleMedium)
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        companions.forEach { (kind, icon) ->
-            FilterChip(kind == mascot, { model.journey(kind) }, { Text("$icon ${kind.replaceFirstChar { it.uppercase() }}") }, enabled = !model.busy)
+            Icon(itemIcon(mascot.orEmpty()) ?: Icons.Rounded.Map, null, Modifier.padding(start = 12.dp).size(44.dp), tint = Play.Gold)
         }
     }
     if (stages.isEmpty()) {
-        Text("There’s no island for this level yet.")
+        GameEmpty("No map here yet", "Your level doesn’t have a map yet. Every game still earns XP.")
         return
     }
-    val left = (3 - world.optInt("boss_attempts_today")).coerceAtLeast(0)
-    val ready = stages.bossReady()
-    Button({ model.startJourney("boss") }, Modifier.fillMaxWidth(), enabled = ready && left > 0 && !model.busy) {
-        Text(when {
-            !ready -> "🔒 Boss · Clear ${minOf(5, stages.size)} stages"
-            left == 0 -> "Try again tomorrow"
-            else -> "Start boss round · $left left today"
-        })
-    }
-    world.optJSONObject("boss_best")?.let { Text("Best boss score · ${it.field("percent")}%") }
-    world.optJSONObject("flag")?.let { Text("Level review · ${it.field("status")}") }
-    OutlinedButton({ model.startJourney("oral") }, Modifier.fillMaxWidth(), enabled = !model.busy) { Text("Start oral set") }
-    OutlinedButton({ model.leaveJourney(); model.openArena() }, Modifier.fillMaxWidth(), enabled = !model.busy) { Text("Practice Arena →") }
-    stages.forEach { stage ->
-        val goal = stage.optInt("rounds_needed").coerceAtLeast(1)
-        val done = stage.optInt("done").coerceIn(0, goal)
-        OutlinedCard(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Text((if (done == goal) "✅ " else "📍 ") + stage.field("title"), style = MaterialTheme.typography.titleMedium)
-                Text("$done / $goal rounds · ${stage.field("min_accuracy")}% accuracy or higher")
-                LinearProgressIndicator(progress = { done.toFloat() / goal }, modifier = Modifier.fillMaxWidth())
+    StageMap(model, world, stages, itemIcon(mascot.orEmpty()) ?: Icons.Rounded.Place)
+    GamePanel {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text("Listening round", style = MaterialTheme.typography.titleLarge)
+                Text("Hear each question, then type the answer.", color = Play.InkSoft)
             }
+            GameButton({ model.startJourney("oral") }, enabled = !model.busy, tone = Tone.Sea) { Text("Start") }
+        }
+    }
+    GameHeading("Travel with")
+    GameChoices(companions.map { kind -> kind to kind.replaceFirstChar { it.uppercase() } }, mascot, !model.busy, Tone.Brass) {
+        if (it != mascot) model.journey(it)
+    }
+}
+
+/** The level as a path: one stop per stage, the companion waiting at the next one, the boss at the end. */
+@Composable
+private fun StageMap(model: StagingModel, world: JSONObject, stages: List<JSONObject>, companion: ImageVector) {
+    val here = stages.indexOfFirst { !it.clearedStage() }.let { if (it < 0) stages.size else it }
+    var open by remember(stages.size, here) { mutableIntStateOf(here) }
+    val step = 112.dp
+    fun side(i: Int) = .5f + .3f * sin(i * 1.15f)
+    val bounce by rememberInfiniteTransition(label = "Island").animateFloat(0f, -7f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "Companion")
+    BoxWithConstraints(Modifier.fillMaxWidth().height(step * (stages.size + 1) + 24.dp)) {
+        val width = maxWidth
+        Spacer(Modifier.matchParentSize().drawBehind {
+            fun at(i: Int) = Offset(size.width * side(i), step.toPx() * (i + .5f))
+            fun road(last: Int) = Path().apply {
+                moveTo(at(0).x, at(0).y)
+                for (i in 1..last) { val a = at(i - 1); val b = at(i); cubicTo(a.x, a.y + step.toPx() * .5f, b.x, b.y - step.toPx() * .5f, b.x, b.y) }
+            }
+            drawPath(road(stages.size), BeadPaint.Slate.bottom, style = Stroke(8.dp.toPx(), cap = StrokeCap.Round))
+            if (here > 0) drawPath(road(here), Play.Brass, style = Stroke(8.dp.toPx(), cap = StrokeCap.Round))
+        })
+        stages.forEachIndexed { i, stage ->
+            val done = stage.clearedStage()
+            MapStop(width * side(i), step * i, side(i) > .5f, if (done) Tone.Leaf else if (i == here) Tone.Gold else Tone.Paper, stage.field("title"),
+                if (done) "Cleared" else "${stage.optInt("done")} of ${stage.optInt("rounds_needed").coerceAtLeast(1)} rounds", open == i, { open = i }) {
+                if (done) CheckArt(Modifier.size(38.dp)) else Text("${i + 1}", style = MaterialTheme.typography.headlineMedium, color = Play.Ink)
+            }
+        }
+        val ready = stages.bossReady()
+        MapStop(width * side(stages.size), step * stages.size, side(stages.size) > .5f, if (ready) Tone.Bead else Tone.Off, "Boss",
+            if (ready) "Ready to fight" else "Locked", open == stages.size, { open = stages.size }) {
+            if (ready) SwordsArt(Modifier.size(44.dp)) else LockArt(Modifier.size(34.dp))
+        }
+        Icon(companion, "You are here", Modifier.offset(width * side(here) - 16.dp, step * here - 18.dp).size(32.dp).graphicsLayer { translationY = bounce * density }, tint = Play.Coral)
+    }
+    if (open < stages.size) {
+        val stage = stages[open]
+        val goal = stage.optInt("rounds_needed").coerceAtLeast(1)
+        GamePanel {
+            Text(stage.field("title"), style = MaterialTheme.typography.titleLarge)
+            GameBar(stage.optInt("done").coerceIn(0, goal).toFloat() / goal)
+            Text(if (stage.clearedStage()) "Cleared! You can still play it for XP." else
+                "Play ${(goal - stage.optInt("done")).coerceAtLeast(1)} more in the Arena with ${stage.field("min_accuracy")}% or higher.")
+            GameButton({ model.switchTab(GameTab.Arena) }, Modifier.fillMaxWidth(), enabled = !model.busy) { Text("Play in the Arena") }
+        }
+    } else {
+        val ready = stages.bossReady()
+        val left = (3 - world.optInt("boss_attempts_today")).coerceAtLeast(0)
+        GamePanel(tone = Tone.Night) {
+            Text("The boss", style = MaterialTheme.typography.titleLarge)
+            Text(when {
+                !ready -> "Clear ${minOf(5, stages.size)} stages to unlock the boss."
+                left == 0 -> "You’ve used today’s tries. Come back tomorrow."
+                else -> "$left ${if (left == 1) "try" else "tries"} left today."
+            })
+            world.optJSONObject("boss_best")?.let { Text("Your best: ${it.field("percent")}%", color = Play.Gold, style = MaterialTheme.typography.titleMedium) }
+            world.optJSONObject("flag")?.let { Text("Level review: ${it.field("status")}") }
+            GameButton({ model.startJourney("boss") }, Modifier.fillMaxWidth(), enabled = ready && left > 0 && !model.busy, big = true) { Text("Fight the boss") }
         }
     }
 }
 
 @Composable
-private fun JourneyQuestions(model: StagingModel, run: JourneyRun) {
+private fun MapStop(x: androidx.compose.ui.unit.Dp, y: androidx.compose.ui.unit.Dp, labelLeft: Boolean, tone: Tone, title: String, detail: String, chosen: Boolean,
+    pick: () -> Unit, face: @Composable () -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth().offset(y = y).height(112.dp)) {
+    val size = 74.dp
+    val feel = rememberGameFeel()
+    val label = @Composable { modifier: Modifier ->
+        Column(modifier.clip(RoundedCornerShape(12.dp)).background(if (chosen) Play.Paper else Play.Sand).padding(horizontal = 9.dp, vertical = 5.dp)) {
+            Text(title, color = Play.Ink, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(detail, color = Play.InkSoft, style = MaterialTheme.typography.labelMedium)
+        }
+    }
+    if (labelLeft) Box(Modifier.align(Alignment.CenterStart).width(x - size / 2 - 8.dp), contentAlignment = Alignment.CenterEnd) { label(Modifier) }
+    else Box(Modifier.align(Alignment.CenterStart).padding(start = x + size / 2 + 8.dp), contentAlignment = Alignment.CenterStart) { label(Modifier) }
+    Box(Modifier.offset(x - size / 2, 19.dp).size(size).clip(CircleShape).clickable(onClickLabel = title) { feel.play(Fx.Tap); pick() }
+        .chunky(if (chosen) Color.White else tone.lip, tone.lip, 37.dp, 0.dp).padding(4.dp).chunky(tone.face, tone.lip, 33.dp, 6.dp).padding(bottom = 6.dp),
+        contentAlignment = Alignment.Center) {
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides tone.ink) { face() }
+    }
+}
+
+@Composable
+private fun JourneyQuestions(model: StagingModel, run: JourneyRun, leave: () -> Unit) {
     val i = run.index
     val q = run.questions[i]
     val p = q.getJSONObject("prompt")
@@ -145,40 +231,50 @@ private fun JourneyQuestions(model: StagingModel, run: JourneyRun) {
             delay(250)
         }
     }
-    Text("Question ${i+1} / ${run.questions.size} · ${run.paper.field("pass_percent")}% to pass")
-    if (seconds != Int.MAX_VALUE) Text("${seconds/60}m ${seconds%60}s left")
-    LinearProgressIndicator(progress = { (i+1f)/run.questions.size }, modifier = Modifier.fillMaxWidth())
-    key(i) {
-        when (q.field("type")) {
-            "oral" -> SpokenQuestion("${p.field("a")} ${if (p.field("op") == "x") "times" else "plus"} ${p.field("b")}")
-            "flash" -> {
-                val numbers = p.getJSONArray("nums")
-                var display by remember { mutableStateOf("") }
-                LaunchedEffect(run.flashStart) {
-                    val ms = p.optLong("ms", 1000).coerceAtLeast(1)
-                    while (run.flashStart >= 0) {
-                        val elapsed = SystemClock.elapsedRealtime() - run.flashStart
-                        val n = (elapsed / ms).toInt()
-                        if (n >= numbers.length()) { display = "Your total?"; break }
-                        display = numbers.getString(n)
-                        delay(ms - elapsed % ms)
+    val input = run.answers[i]
+    val last = i == run.questions.lastIndex
+    val total = run.paper.getInt("minutes") * 60
+    val type = q.field("type")
+    PlayField(top = {
+        PlayTop(leave, if (seconds == Int.MAX_VALUE) total else seconds, seconds.coerceAtMost(total).toFloat() / total.coerceAtLeast(1),
+            "${i + 1}/${run.questions.size}", "question", !model.busy)
+        Text("Get ${run.paper.field("pass_percent")}% right to pass", style = MaterialTheme.typography.titleSmall)
+    }, keys = {
+        if (seconds > 0) GameKeypad(!model.busy && input.isNotBlank(), { if (input.length < 16) run.answers[i] = input + it }, { run.answers[i] = input.dropLast(1) }, {
+            if (last) model.finishJourney(run) else { run.flashStart = -1L; run.index++ }
+        }, enabled = !model.busy, submitLabel = if (last) "Hand in" else "Next")
+        else GameButton({ model.finishJourney(run) }, Modifier.fillMaxWidth(), enabled = !model.busy, big = true) { Text("Hand in") }
+    }) {
+        key(i) {
+            if (type == "oral" || type == "flash") Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.weight(1f), Arrangement.spacedBy(10.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+                    if (type == "oral") {
+                        Icon(Icons.AutoMirrored.Rounded.VolumeUp, null, Modifier.size(84.dp), tint = Play.Gold)
+                        SpokenQuestion("${p.field("a")} ${if (p.field("op") == "x") "times" else "plus"} ${p.field("b")}")
+                    } else {
+                        val numbers = p.getJSONArray("nums")
+                        var display by remember { mutableStateOf("") }
+                        LaunchedEffect(run.flashStart) {
+                            val ms = p.optLong("ms", 1000).coerceAtLeast(1)
+                            while (run.flashStart >= 0) {
+                                val elapsed = SystemClock.elapsedRealtime() - run.flashStart
+                                val n = (elapsed / ms).toInt()
+                                if (n >= numbers.length()) { display = "Your total?"; break }
+                                display = numbers.getString(n)
+                                delay(ms - elapsed % ms)
+                            }
+                        }
+                        if (run.flashStart < 0) GameButton({ run.flashStart = SystemClock.elapsedRealtime() }, tone = Tone.Gold, big = true) { Text("Show numbers") }
+                        else SceneText(display, style = MaterialTheme.typography.displayLarge, align = TextAlign.Center)
                     }
                 }
-                if (run.flashStart < 0) Button({ run.flashStart = SystemClock.elapsedRealtime() }) { Text("Show numbers") }
-                else Text(display, style = MaterialTheme.typography.displayMedium)
+                AnswerSlot(input)
+            } else PopStage(i, modifier = Modifier.fillMaxSize()) {
+                val nums = p.optJSONArray("nums")?.takeIf { type == "add" }
+                QuestionBoard(if (nums != null) null else "${p.field("a")} ${if (type == "mul") "×" else "÷"} ${p.field("b")}",
+                    nums?.let { a -> List(a.length()) { a.getString(it) } }, input, Modifier.fillMaxWidth())
             }
-            "add" -> Text(p.getJSONArray("nums").let { a -> (0 until a.length()).joinToString(" + ") { a.getString(it) }.replace("+ -", "− ") }, style = MaterialTheme.typography.headlineMedium)
-            else -> Text("${p.field("a")} ${if (q.field("type") == "mul") "×" else "÷"} ${p.field("b")}", style = MaterialTheme.typography.displaySmall)
         }
-    }
-    OutlinedTextField(run.answers[i], { if (it.length <= 16 && it.all(Char::isDigit)) run.answers[i] = it },
-        label = { Text("Answer") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        enabled = !model.busy && seconds > 0)
-    Button({
-        if (seconds == 0 || i == run.questions.lastIndex) model.finishJourney(run)
-        else { run.flashStart = -1L; run.index++ }
-    }, enabled = !model.busy && (seconds == 0 || run.answers[i].isNotBlank())) {
-        Text(if (seconds == 0 || i == run.questions.lastIndex) "Hand in" else "Next")
     }
 }
 
@@ -194,7 +290,8 @@ private fun SpokenQuestion(words: String) {
         }
         onDispose { engine?.shutdown() }
     }
-    Button({ if (voice?.speak(words, TextToSpeech.QUEUE_FLUSH, null, "oral") != TextToSpeech.SUCCESS) fallback = true },
-        enabled = voice != null) { Text("Hear question") }
-    if (fallback) Text(words) else TextButton({ fallback = true }) { Text("Show question") }
+    GameButton({ if (voice?.speak(words, TextToSpeech.QUEUE_FLUSH, null, "oral") != TextToSpeech.SUCCESS) fallback = true },
+        enabled = voice != null, tone = Tone.Sea, big = true, fx = null) { Text("Hear question") }
+    if (fallback) SceneText(words, style = MaterialTheme.typography.displaySmall, align = TextAlign.Center)
+    else GameLink("Show question", { fallback = true })
 }

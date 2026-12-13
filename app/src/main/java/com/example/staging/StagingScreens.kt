@@ -1,28 +1,31 @@
 package com.example.staging
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import com.example.ui.components.*
-import com.example.ui.screens.*
+import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import org.json.JSONObject
 
 @Composable
 internal fun StagingDuels(model: StagingModel = viewModel()) {
@@ -62,199 +65,127 @@ internal fun StagingDuels(model: StagingModel = viewModel()) {
             }
         }
     }
+    GameTheme { GameShell(model) }
+}
+
+/** True while a game or its result owns the whole screen: nothing scrolls and the keypad stays put. */
+internal fun StagingModel.onStage() = signedIn && when {
+    playerTab != null -> playerTab == PlayerTab.Weekly && trainingRun != null ||
+        playerTab == PlayerTab.Journey && (expedition != null || journeyResult != null)
+    arena != null -> trainingRun != null && mainMenu == null
+    rush != null -> true
+    showRushSetup -> false
+    else -> live != null || round != null || result.isNotBlank()
+}
+
+internal fun StagingModel.scene(): Scene {
+    val tab = playerTab
+    return when {
+        !signedIn -> Scene.Home
+        tab == PlayerTab.Weekly && trainingRun != null || tab == null && arena != null && mainRun != null -> Scene.Test
+        tab == PlayerTab.Journey && (expedition != null || journeyResult != null) ->
+            if ((expedition?.paper ?: journeyResult)?.field("kind") == "boss") Scene.Boss else Scene.Practice
+        tab != null -> Scene.Home
+        arena != null -> Scene.Practice
+        rush != null || showRushSetup -> Scene.Rush
+        live != null || round != null || result.isNotBlank() || selected != null || challengeOptions != null || social != null || showInbox -> Scene.Duel
+        else -> Scene.Home
+    }
+}
+
+@Composable
+internal fun GameShell(model: StagingModel) {
     val tab = currentGameTab(model.hubState())
-    Surface(Modifier.fillMaxSize()) { Column(Modifier.fillMaxSize()) {
-        val scroll = rememberScrollState()
-        LaunchedEffect(model.error, model.playerTab, model.trainingRun, model.arena, model.showRushSetup, model.mainRun, model.expedition, model.journeyResult) {
-            scroll.scrollTo(0)
-        }
-        val insets = if (tab == null) WindowInsets.safeDrawing
-            else WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
-        Column(Modifier.weight(1f).windowInsetsPadding(insets).imePadding().verticalScroll(scroll)
-            .padding(horizontal = 20.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                MiniAbacusMark()
-                Text("Trendz Tracker", style = MaterialTheme.typography.titleLarge)
-                if (Backend.label.isNotBlank()) FormatChip(Backend.label)
-                if (model.watchDuels && model.result.isBlank() && model.social == null) {
-                    Spacer(Modifier.weight(1f))
-                    TextButton(model::openFriends, enabled = !model.busy) { Text("Friends") }
-                }
-            }
-            if (model.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (model.error.isNotBlank()) Text(model.error, color = MaterialTheme.colorScheme.error)
-            when {
-                !model.signedIn -> {
-                    var id by remember { mutableStateOf("") }
-                    var password by remember { mutableStateOf("") }
-                    Text("Student sign-in", style = MaterialTheme.typography.headlineMedium)
-                    OutlinedTextField(id, { id = it }, label = { Text("Student ID or email") }, singleLine = true)
-                    OutlinedTextField(password, { password = it }, label = { Text("Password") }, singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
-                    Button({ model.login(id, password); password = "" }, enabled = !model.busy && id.isNotBlank() && password.isNotEmpty()) { Text("Sign in") }
-                }
-                model.playerTab != null -> PlayerScreen(model, requireNotNull(model.playerTab))
-                model.arena != null -> PracticeArena(model)
-                model.rush != null -> RushScreen(model, requireNotNull(model.rush))
-                model.showRushSetup -> RushSetup(model)
-                model.live != null -> LiveRaceScreen(requireNotNull(model.live), model::exitRace)
-                model.round != null -> TimedRound(model, requireNotNull(model.round))
-                model.result.isNotBlank() -> {
-                    BackHandler { model.home() }
-                    val row = model.resultRow
-                    Text(model.result.substringBefore('\n'), style = MaterialTheme.typography.headlineMedium)
-                    if (row != null && row.optBoolean("my_done")) {
-                        FormatChip(row.getString("category_name"))
-                        if (row.optString("result") == "won") {
-                            val feel = rememberGameFeel()
-                            LaunchedEffect(row.optString("id")) { feel.play(Fx.Win) }
-                            WinCelebrationBurst(Modifier.fillMaxWidth().height(48.dp))
+    val scene = model.scene()
+    val scroll = rememberScrollState()
+    LaunchedEffect(model.error, model.playerTab, model.trainingRun, model.arena, model.showRushSetup, model.mainRun, model.expedition, model.journeyResult) {
+        scroll.scrollTo(0)
+    }
+    LaunchedEffect(model.showInbox, model.social == null, model.selected, model.training, model.mainMenu) { scroll.scrollTo(0) }
+    val insets = if (tab == null) WindowInsets.safeDrawing
+        else WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+    CompositionLocalProvider(LocalContentColor provides Color.White) {
+        ProvideTextStyle(MaterialTheme.typography.bodyMedium) {
+            Box(Modifier.fillMaxSize()) {
+                SceneBackdrop(scene, beads = model.signedIn && !model.onStage() && tab != GameTab.Play)
+                Column(Modifier.fillMaxSize()) {
+                    val page = Modifier.weight(1f).fillMaxWidth().windowInsetsPadding(insets).imePadding()
+                    if (model.onStage()) Column(page.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ErrorPanel(model.error)
+                        Box(Modifier.weight(1f).fillMaxWidth()) { GamePage(model) }
+                    } else Column(page, horizontalAlignment = Alignment.CenterHorizontally) {
+                        if (tab != null) Box(Modifier.widthIn(max = 640.dp).padding(horizontal = 16.dp, vertical = 8.dp)) {
+                            GameHud(model.dashboard, model.coins, !model.busy, { model.openPage(PlayerTab.League) }, { model.openPage(PlayerTab.Store) })
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            PlayerScore(row, "my", "You", Modifier.weight(1f))
-                            if (row.optBoolean("other_done"))
-                                PlayerScore(row, "other", row.getString("other_name"), Modifier.weight(1f))
-                        }
-                    } else if ('\n' in model.result) Text(model.result.substringAfter('\n'))
-                    Button(model::home, enabled = !model.busy) { Text("Back to Duels") }
-                }
-                model.selected != null -> {
-                    val row = requireNotNull(model.selected)
-                    BackHandler { model.home() }
-                    Text("Duel challenge", style = MaterialTheme.typography.headlineMedium)
-                    MatchupIntroCard(row.getString("other_name"), row.getString("category_name"),
-                        if (row.optBoolean("other_done")) "Round complete" else "Still to play",
-                        "You", opponentAvatar = null, studentAvatar = null,
-                        opponentStatus = if (row.optBoolean("other_done")) "Score hidden until you play" else "Awaiting their round")
-                    Text("${row.getString("category_name")} · ${row.getInt("seconds")} seconds", style = MaterialTheme.typography.titleLarge)
-                    Text("Most correct answers wins. Time breaks a tie.")
-                    Button(model::start, Modifier.fillMaxWidth(), enabled = !model.busy) { Text("Start duel") }
-                    TextButton(model::home, enabled = !model.busy) { Text("Back to Duels") }
-                }
-                model.challengeOptions != null -> ChallengeForm(model, requireNotNull(model.challengeOptions))
-                model.social != null -> {
-                    LiveLobby(model)
-                    FriendsScreen(model, requireNotNull(model.social))
-                }
-                !model.showInbox -> StudentGameHome(model)
-                else -> {
-                    BackHandler { model.showInbox = false }
-                    TextButton({ model.showInbox = false }) { Text("← Home") }
-                    LiveLobby(model)
-                    Text("Your duels", style = MaterialTheme.typography.headlineMedium)
-                    Button(model::chooseClassmate, enabled = !model.busy) { Text("Challenge a classmate") }
-                    if (model.sentMessage.isNotEmpty()) Text(model.sentMessage)
-                    if (model.inbox.isEmpty() && !model.busy && model.error.isBlank()) Text("No challenges yet.")
-                    val groups = model.inbox.groupBy { it.duelSection() }
-                    DuelSection.entries.forEach { section ->
-                        val rows = groups[section].orEmpty()
-                        if (rows.isNotEmpty()) Text(section.title, style = MaterialTheme.typography.titleLarge)
-                        rows.forEach { row ->
-                            val other = row.getString("other_name")
-                            if (section == DuelSection.YOUR_TURN && !row.optBoolean("my_started")) {
-                                val incoming = row.optString("role") == "opponent"
-                                IncomingDuelHeroCard(format = row.getString("category_name"),
-                                    headline = if (incoming) "$other challenged you" else "Your duel with $other",
-                                    description = "${row.getInt("seconds")} seconds",
-                                    status = if (row.optBoolean("other_done")) "Your opponent has finished" else "Both players can take their turn",
-                                    avatarLabel = other, badge = if (incoming) "INCOMING DUEL" else "YOUR TURN",
-                                    onOpenChallenge = { if (!model.busy) model.selected = row })
-                            } else OutlinedCard(Modifier.fillMaxWidth()) {
-                                Column(Modifier.padding(16.dp)) {
-                                    Text(other, style = MaterialTheme.typography.titleMedium)
-                                    Text(row.getString("category_name"))
-                                    Text(row.outcomeLabel())
-                                    if (row.optBoolean("my_done")) TextButton({ model.viewResult(row) }) { Text("View result") }
-                                }
-                            }
+                        Column(Modifier.weight(1f).widthIn(max = 640.dp).fillMaxWidth().verticalScroll(scroll)
+                            .padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            ErrorPanel(model.error)
+                            GamePage(model)
                         }
                     }
-                    OutlinedButton(model::home, enabled = !model.busy) { Text("Refresh") }
-                    TextButton(model::signOut, enabled = !model.busy) { Text("Sign out") }
+                    if (tab != null) GameTabBar(tab, !model.busy, model::switchTab)
                 }
+                if (model.busy) LinearProgressIndicator(Modifier.fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).height(4.dp), color = Play.Gold, trackColor = Color.Transparent)
             }
         }
-        if (tab != null) GameTabBar(tab, !model.busy, model::switchTab)
-    } }
+    }
 }
 
 @Composable
-private fun ChallengeForm(model: StagingModel, options: JSONObject) {
-    BackHandler { model.home() }
-    val people = options.getJSONArray("opponents")
-    val formats = options.getJSONArray("categories")
-    val left = (options.getInt("daily_limit") - options.getInt("created_today")).coerceAtLeast(0)
-    var opponentId by rememberSaveable { mutableStateOf("") }
-    var categoryId by rememberSaveable {
-        mutableStateOf(formats.optJSONObject(0)?.getString("id").orEmpty())
+private fun ErrorPanel(text: String) {
+    if (text.isBlank()) return
+    Row(Modifier.fillMaxWidth().chunky(Color(0xFFFFE1D8), Color(0xFFD9A090), 16.dp, 4.dp).padding(bottom = 4.dp).padding(12.dp)
+        .semantics { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Icon(Icons.Rounded.ErrorOutline, null, Modifier.size(28.dp), tint = Color(0xFF7A1B10))
+        Text(text, Modifier.weight(1f), color = Color(0xFF7A1B10), style = MaterialTheme.typography.titleSmall)
     }
-    var seconds by rememberSaveable { mutableIntStateOf(60) }
-    Text("Challenge a classmate", style = MaterialTheme.typography.headlineMedium)
-    Text(if (left == 0) "Daily limit reached. Try again tomorrow." else "Play later · $left remaining today")
-    var opponent: JSONObject? = null
-    Text("Classmate", style = MaterialTheme.typography.titleMedium)
-    if (people.length() == 0) Text("No classmates available for a duel.")
-    repeat(people.length()) { index ->
-        val person = people.getJSONObject(index)
-        val busy = person.optBoolean("busy")
-        val id = person.getString("id")
-        if (opponentId == id && !busy) opponent = person
-        FilterChip(selected = opponentId == id, onClick = { opponentId = id }, enabled = !model.busy && !busy,
-            label = { Text(person.getString("display_name") + if (busy) " · Duel open" else "") })
-    }
-    Text("Practice format", style = MaterialTheme.typography.titleMedium)
-    if (formats.length() == 0) Text("No practice formats available.")
-    repeat(formats.length()) { index ->
-        val format = formats.getJSONObject(index)
-        val id = format.getString("id")
-        FilterChip(selected = categoryId == id, onClick = { categoryId = id }, enabled = !model.busy,
-            label = { Text(format.getString("name")) })
-    }
-    Text("Round length", style = MaterialTheme.typography.titleMedium)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (minutes in 1..3) FilterChip(selected = seconds == minutes * 60, onClick = { seconds = minutes * 60 },
-            enabled = !model.busy, label = { Text("$minutes min") })
-    }
-    Button({ opponent?.let { model.sendChallenge(it, categoryId, seconds) } }, Modifier.fillMaxWidth(),
-        enabled = !model.busy && left > 0 && opponent != null && categoryId.isNotEmpty()) { Text("Send challenge") }
-    TextButton(model::home, enabled = !model.busy) { Text("Back to Duels") }
 }
 
 @Composable
-private fun PlayerScore(row: JSONObject, side: String, label: String, modifier: Modifier) {
-    val won = row.optString("result") == if (side == "my") "won" else "lost"
-    ScorecardPlayerColumn(label, null, label, row.getInt("${side}_correct"), row.getInt("${side}_total"),
-        row.optLong("${side}_time") * 1000, won, "${side}_score", "${side}_time", modifier)
-}
-
-@Composable
-private fun TimedRound(model: StagingModel, round: JSONObject) {
-    var ready by remember(round) { mutableStateOf(false) }
-    LaunchedEffect(round) {
-        while (model.round === round) {
-            model.tick()
-            ready = model.ready()
-            delay(200)
+private fun GamePage(model: StagingModel) {
+    val player = model.playerTab
+    when {
+        !model.signedIn -> SignIn(model)
+        player != null -> PlayerScreen(model, player)
+        model.arena != null -> PracticeArena(model)
+        model.rush != null -> RushScreen(model, requireNotNull(model.rush))
+        model.showRushSetup -> RushSetup(model)
+        model.live != null -> LiveRaceScreen(requireNotNull(model.live), model::exitRace)
+        model.round != null -> TimedRound(model, requireNotNull(model.round))
+        model.result.isNotBlank() -> DuelResult(model)
+        model.selected != null -> DuelIntro(model, requireNotNull(model.selected))
+        model.challengeOptions != null -> ChallengeForm(model, requireNotNull(model.challengeOptions))
+        model.social != null -> {
+            LiveLobby(model)
+            FriendsScreen(model, requireNotNull(model.social))
         }
+        !model.showInbox -> StudentGameHome(model)
+        else -> DuelInbox(model)
     }
-    Text("${round.getString("title")} · ${model.remaining}s", style = MaterialTheme.typography.titleLarge)
-    val question = round.getJSONArray("questions").optJSONObject(model.answers.size)
-    if (!model.finished() && question != null) {
-        Text("Question ${model.answers.size + 1}")
-        val rows = question.optJSONArray("rows")
-        if (ready && rows != null) {
-            OperandDrillStage(List(rows.length()) { rows.getInt(it) }, model.input, 30.sp, 28.sp, true)
-        } else {
-            Text(if (ready) question.getString("text") else "Get ready", style = MaterialTheme.typography.headlineMedium)
-            if (ready) Text(model.input.ifBlank { "Your answer" }, style = MaterialTheme.typography.titleLarge)
-        }
-        NumericKeypad(ready && !model.busy && model.input.toLongOrNull() != null, false, 44.dp,
-            { model.typeAnswer(model.input + it) }, { model.typeAnswer(model.input.dropLast(1)) }, model::next)
-        TextButton({ model.typeAnswer(if (model.input.startsWith("-")) model.input.drop(1) else "-" + model.input) },
-            enabled = ready && !model.busy) { Text("Change sign (±)") }
+}
+
+@Composable
+private fun SignIn(model: StagingModel) {
+    var id by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    val ready = !model.busy && id.isNotBlank() && password.isNotEmpty()
+    fun enter() { if (ready) { model.login(id, password); password = "" } }
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+        Text("Trendz Abacus", style = MaterialTheme.typography.displaySmall)
+        Text("Tap the beads. What number can you make?", color = Play.Quiet, style = MaterialTheme.typography.titleMedium)
     }
-    if (model.answers.isNotEmpty()) OutlinedButton(model::finish, enabled = !model.busy) {
-        Text(if (model.finished()) "Retry submission" else "Finish round")
+    PlaySoroban(Modifier.fillMaxWidth())
+    GamePanel(spacing = 12.dp) {
+        Text("Student sign-in", style = MaterialTheme.typography.headlineSmall)
+        OutlinedTextField(id, { id = it }, Modifier.fillMaxWidth(), label = { Text("Student ID or email") }, singleLine = true, shape = MaterialTheme.shapes.medium,
+            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Email, imeAction = ImeAction.Next))
+        OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("Password") }, singleLine = true, shape = MaterialTheme.shapes.medium,
+            visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
+            keyboardActions = KeyboardActions(onGo = { enter() }))
+        GameButton({ enter() }, Modifier.fillMaxWidth(), enabled = ready, big = true) { Text(if (model.busy) "Opening…" else "Let’s go") }
+        Text("Ask your teacher if you don’t know your student ID.", Modifier.fillMaxWidth(), color = Play.InkSoft,
+            style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
     }
-    if (model.finished() && model.error.isNotBlank()) TextButton(model::checkSubmission, enabled = !model.busy) { Text("Check saved result") }
+    if (Backend.label.isNotBlank()) GameTag(Backend.label, color = Tone.Night.face, ink = Color.White)
 }

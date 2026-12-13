@@ -2,11 +2,23 @@ package com.example.staging
 
 import android.os.SystemClock.elapsedRealtime
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -21,47 +33,52 @@ internal fun MainRoundScreen(model: StagingModel, menu: MainMenu) {
         return
     }
     BackHandler { model.closeMain() }
-    TextButton(model::closeMain) { Text("← Arena") }
-    Text("Jr. MCWC", style = MaterialTheme.typography.headlineLarge)
-    Text(when (val group = menu.data.optString("group_key")) {
+    GameTitleBar("Jr. MCWC", model::closeMain, !model.busy)
+    val group = when (val key = menu.data.optString("group_key")) {
         "junior1" -> "Junior 1"
         "junior2" -> "Junior 2"
         "senior" -> "Senior"
-        else -> group
-    })
+        else -> key
+    }
+    if (group.isNotBlank()) GameTag(group)
     menu.pendingId?.let { id ->
-        Button({ model.beginMain(null, id) }, enabled = !model.busy) { Text("Retry opening round") }
-        TextButton(model::openMain, enabled = !model.busy) { Text("Refresh attempts") }
+        GamePanel { Text("Your round was created but didn’t open.", style = MaterialTheme.typography.titleMedium) }
+        GameButton({ model.beginMain(null, id) }, Modifier.fillMaxWidth(), enabled = !model.busy, big = true) { Text("Retry opening round") }
+        GameLink("Refresh attempts", model::openMain, enabled = !model.busy)
         return
     }
-    if (!menu.ready || menu.choices.isEmpty()) Text(menu.data.optString("message").takeUnless {
-        it.isBlank() || it == "null"
-    } ?: "No assigned paper is available yet.")
-    if (menu.canStartFull) Button({ model.beginMain(null) }, Modifier.fillMaxWidth(), enabled = !model.busy) {
-        Text("Full paper · 2 hours")
-    } else if (menu.full) Text("Finish an open paper before starting another.")
-    menu.choices.firstOrNull()?.let { first ->
-        var selected by remember(menu) { mutableStateOf(first) }
-        var expanded by remember { mutableStateOf(false) }
-        Text("Category practice", style = MaterialTheme.typography.titleLarge)
-        Box {
-            OutlinedButton({ expanded = true }, Modifier.fillMaxWidth()) { Text(menu.title(selected) + "  ▼") }
-            DropdownMenu(expanded, { expanded = false }) {
-                menu.choices.forEach { key ->
-                    DropdownMenuItem({ Text(menu.title(key)) }, { selected = key; expanded = false })
-                }
+    if (!menu.ready || menu.choices.isEmpty()) GameEmpty(menu.data.optString("message").takeUnless { it.isBlank() || it == "null" }
+        ?: "No assigned paper is available yet.")
+    if (menu.full) GamePanel(tone = Tone.Night) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            TrophyArt(Modifier.size(64.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Full paper", style = MaterialTheme.typography.headlineSmall)
+                Text("2 hours, just like the competition. You can pause.")
             }
         }
-        Button({ model.beginMain(selected) }, Modifier.fillMaxWidth(), enabled = !model.busy) { Text("Start category") }
+        if (menu.canStartFull) GameButton({ model.beginMain(null) }, Modifier.fillMaxWidth(), enabled = !model.busy, big = true) { Text("Start full paper") }
+        else Text("Finish an open paper before starting another.", color = Play.Gold)
     }
-    if (menu.attempts.isNotEmpty()) Text("Continue a round", style = MaterialTheme.typography.titleMedium)
+    menu.choices.firstOrNull()?.let { first ->
+        var selected by remember(menu) { mutableStateOf(first) }
+        GameHeading("Practise one category")
+        GamePicker(menu.choices.map { it to menu.title(it) }, selected, "Category", !model.busy) { selected = it }
+        GameButton({ model.beginMain(selected) }, Modifier.fillMaxWidth(), enabled = !model.busy, tone = Tone.Leaf) { Text("Start category") }
+    }
+    if (menu.attempts.isNotEmpty()) GameHeading("Continue a round")
     menu.attempts.forEach { attempt ->
-        val name = if (attempt.optString("mode") == "flat") "Full paper" else menu.title(attempt.optString("category_key"))
-        OutlinedButton({ model.beginMain(null, attempt.getString("id")) }, Modifier.fillMaxWidth(), enabled = !model.busy) {
-            Text("$name · ${attempt.optInt("answered_count")} answered · ${attempt.optString("created_at").take(10)}")
+        GamePanel {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text(if (attempt.optString("mode") == "flat") "Full paper" else menu.title(attempt.optString("category_key")), style = MaterialTheme.typography.titleMedium)
+                    Text("${attempt.optInt("answered_count")} answered · ${shortDay(attempt.optString("created_at"))}", color = Play.InkSoft)
+                }
+                GameButton({ model.beginMain(null, attempt.getString("id")) }, enabled = !model.busy, tone = Tone.Sea) { Text("Continue") }
+            }
         }
     }
-    TextButton({ model.practice(PracticeMode.Main) }, enabled = !model.busy) { Text("History & more options") }
+    GameLink("History and more options", { model.practice(PracticeMode.Main) }, enabled = !model.busy)
 }
 
 @Composable
@@ -98,19 +115,27 @@ private fun MainPlayer(model: StagingModel, run: MainRun) {
     }
     if (!run.running) {
         val score = run.row.optJSONObject("score")
-        Text(if (score == null) "Round paused" else "Round complete", style = MaterialTheme.typography.headlineLarge)
+        GameTitleBar(if (score == null) "Round paused" else "Round complete", model::openMain, !model.busy)
         if (score != null) {
-            Text("${score.optString("marks")} / ${score.optString("max_marks")} marks")
-            Text("${score.optInt("correct")} correct · ${score.optInt("partial")} partial · ${score.optInt("wrong")} wrong · ${score.optInt("skipped")} skipped")
-        } else Button({ model.beginMain(null, run.row.getString("id")) }, enabled = !model.busy) { Text("Resume") }
-        TextButton(model::openMain, enabled = !model.busy) { Text("Back to Main Round") }
+            GamePanel {
+                Text("${score.optString("marks")} / ${score.optString("max_marks")} marks", style = MaterialTheme.typography.displaySmall)
+                listOf("correct" to "Correct", "partial" to "Partly correct", "wrong" to "Wrong", "skipped" to "Skipped").forEach { (key, label) ->
+                    Row { Text(label, Modifier.weight(1f)); Text("${score.optInt(key)}", style = MaterialTheme.typography.titleMedium) }
+                }
+            }
+            GameButton(model::openMain, Modifier.fillMaxWidth(), enabled = !model.busy, big = true) { Text("Done") }
+        } else {
+            GamePanel { Text("Your answers are saved. The clock is stopped until you come back.", style = MaterialTheme.typography.titleMedium) }
+            GameButton({ model.beginMain(null, run.row.getString("id")) }, Modifier.fillMaxWidth(), enabled = !model.busy, big = true) { Text("Resume") }
+        }
         return
     }
     if (run.hidden) {
         val retry = run.failed
-        if (retry == null) Text("Syncing round…") else {
-            Button({ model.updateMain(retry) }, enabled = !run.sending) { Text("Retry sync") }
-            TextButton(model::openMain, enabled = !run.sending && !model.busy) { Text("Discard unsynced changes and reload") }
+        if (retry == null) GameLoading("Saving your round…") else {
+            GamePanel { Text("Your last answers haven’t reached the server yet.", style = MaterialTheme.typography.titleMedium) }
+            GameButton({ model.updateMain(retry) }, Modifier.fillMaxWidth(), enabled = !run.sending, big = true) { Text("Try again") }
+            GameLink("Discard unsaved answers and reload", model::openMain, enabled = !run.sending && !model.busy)
         }
         return
     }
@@ -120,23 +145,29 @@ private fun MainPlayer(model: StagingModel, run: MainRun) {
     val text = if (prompt is JSONObject) prompt.optString("text").ifBlank { prompt.optString("expression") }
         else q.optString("prompt")
     val done = run.answers.values.count { it.isNotBlank() }
-    Text("Jr. MCWC · ${seconds / 60}:${(seconds % 60).toString().padStart(2,'0')} " + if (flat) "left" else "elapsed")
-    LinearProgressIndicator(progress = { done.toFloat() / run.questions.size }, modifier = Modifier.fillMaxWidth())
-    Text("Question ${run.index + 1} of ${run.questions.size} · $done answered")
-    Text(text, style = MaterialTheme.typography.headlineSmall)
-    OutlinedTextField(run.answers[id].orEmpty(), { run.edit(id, it) }, Modifier.fillMaxWidth(),
-        label = { Text("Answer") }, singleLine = true, supportingText = { Text("Separate multiple answers with commas.") })
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        OutlinedButton({ run.index-- }, enabled = run.index > 0) { Text("Previous") }
-        Button({ run.index++ }, enabled = run.index < run.questions.lastIndex) { Text("Next") }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        GameButton({ pause() }, tone = Tone.Night) { Text("Pause") }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            SceneText("${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')} " + if (flat) "left" else "so far")
+            GameBar(done.toFloat() / run.questions.size, color = Play.Gold, track = Color(0x55000000))
+        }
+        SceneText("$done/${run.questions.size}", style = MaterialTheme.typography.titleLarge)
     }
-    Text(if (run.sending) "Syncing…" else if (run.dirty.isEmpty()) "Up to date" else "Changes pending")
-    Row {
-        TextButton({ pause() }) { Text("Pause") }
-        TextButton({ confirm = true }, enabled = done > 0) { Text("Finish round") }
+    GamePanel(spacing = 14.dp) {
+        Text("Question ${run.index + 1}", color = Play.InkSoft, style = MaterialTheme.typography.labelLarge)
+        Text(text, style = MaterialTheme.typography.headlineMedium)
+        OutlinedTextField(run.answers[id].orEmpty(), { run.edit(id, it) }, Modifier.fillMaxWidth(), label = { Text("Answer") }, singleLine = true,
+            textStyle = MaterialTheme.typography.headlineSmall, shape = MaterialTheme.shapes.medium,
+            supportingText = { Text("Separate multiple answers with commas.") })
     }
-    if (confirm) AlertDialog(onDismissRequest = { confirm = false },
-        title = { Text("Submit round?") }, text = { Text("$done answered · ${run.questions.size - done} unanswered") },
-        confirmButton = { Button({ confirm = false; model.updateMain("submit") }, enabled = !run.sending) { Text("Submit") } },
-        dismissButton = { TextButton({ confirm = false }) { Text("Keep playing") } })
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        GameButton({ run.index-- }, Modifier.weight(1f), enabled = run.index > 0, tone = Tone.Sand) { Text("Previous") }
+        GameButton({ run.index++ }, Modifier.weight(1f), enabled = run.index < run.questions.lastIndex, tone = Tone.Leaf) { Text("Next") }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(if (run.sending) "Saving…" else if (run.dirty.isEmpty()) "All answers saved" else "Saving soon", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+        GameLink("Finish round", { confirm = true }, enabled = done > 0)
+    }
+    if (confirm) GameConfirm("Hand in this round?", "$done answered, ${run.questions.size - done} unanswered.", "Hand in", "Keep going",
+        { confirm = false; model.updateMain("submit") }, { confirm = false }, !run.sending, Tone.Leaf)
 }

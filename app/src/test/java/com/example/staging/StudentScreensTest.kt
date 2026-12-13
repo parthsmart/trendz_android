@@ -1,0 +1,414 @@
+package com.example.staging
+
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.os.Looper
+import android.view.View
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.test.core.app.ApplicationProvider
+import com.example.ui.theme.TrendzTrackerTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowDialog
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLStreamHandler
+import java.time.Duration
+import java.time.Instant
+
+private const val ME = "11111111-1111-1111-1111-111111111111"
+
+/** Answers the app's own requests inside the test. Nothing here ever reaches a network. */
+private object FakeTrendz {
+    val replies = mutableMapOf<String, (JSONObject) -> String>()
+    val calls = mutableListOf<Pair<String, JSONObject>>()
+    private var installed = false
+
+    fun install() {
+        if (installed) return
+        installed = true
+        URL.setURLStreamHandlerFactory { protocol ->
+            if (protocol != "http" && protocol != "https") null
+            else object : URLStreamHandler() { override fun openConnection(u: URL) = Reply(u) }
+        }
+    }
+
+    private class Reply(url: URL) : HttpURLConnection(url) {
+        private val sent = ByteArrayOutputStream()
+        private val body: String? by lazy {
+            val json = if (sent.size() == 0) JSONObject() else JSONObject(sent.toString("UTF-8"))
+            val name = url.path.substringAfterLast('/')
+            val key = if (json.has("action")) "$name:${json.getString("action")}" else name
+            synchronized(calls) { calls += key to json }
+            replies[key]?.invoke(json)
+        }
+        override fun connect() {}
+        override fun disconnect() {}
+        override fun usingProxy() = false
+        override fun getOutputStream() = sent
+        override fun getResponseCode() = if (body == null) 404 else 200
+        override fun getErrorStream() = ByteArrayInputStream("""{"message":"Not in this test: ${url.path}"}""".toByteArray())
+        override fun getInputStream() = ByteArrayInputStream((body ?: throw IOException("404")).toByteArray())
+    }
+}
+
+/** Opens every student screen with sample data. Set TRENDZ_SHOTS to a folder to save pictures of them. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = "w411dp-h891dp-xhdpi")
+class StudentScreensTest {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+    private lateinit var model: StagingModel
+
+    private fun on(key: String, reply: String) { FakeTrendz.replies[key] = { reply } }
+
+    @Before fun fakeServer() {
+        FakeTrendz.install()
+        FakeTrendz.replies.clear()
+        FakeTrendz.calls.clear()
+        on("config", JSONObject().put("supabaseUrl", Backend.project).put("supabaseAnonKey", "test").toString())
+        on("login_email_for", "\"kid@trendz.local\"")
+        on("token", """{"access_token":"a","refresh_token":"r","user":{"id":"$ME"}}""")
+        on("my_duels", """[{"id":"d1","other_name":"Aarav Shah","role":"opponent","status":"open","category_name":"Add and subtract","seconds":60,"other_done":true},
+            {"id":"d2","other_name":"Meera Iyer","role":"challenger","status":"done","result":"won","my_done":true,"other_done":true,"my_correct":14,"my_total":15,"my_time":58,"other_correct":11,"other_total":15,"other_time":60,"category_name":"Multiplication","seconds":60}]""")
+        on("avatar_store_state", SHOP)
+        on("social_home", """{"ok":true,"level":"Level 1","enabled":{"friends":true},"friends":[{"id":"p1","name":"Aarav Shah","level":"Level 1"},{"id":"p2","name":"Meera Iyer","level":"Level 1"}],
+            "requests":[{"id":"p3","name":"Kabir Rao","direction":"in","status":"pending_student"}],"classmates":[{"id":"p4","name":"Zoya Khan","level":"Level 1"}],"blocked":[]}""")
+        on("my_store_extras", """{"enabled":true,"extras":{"pet":"fox","runner":"rocket"}}""")
+        on("streak_for", """{"current_streak":5,"best_streak":12,"active_today":true,"shields":1}""")
+        on("my_xp_summary", """{"level":7,"level_name":"Bead Runner","lifetime_xp":1840,"total_xp":1840,"week_xp":240,"season_xp":620,"today_xp":40,"level_floor":1500,"next_floor":2100,"tier":{"name":"Silver","icon":"🥈","floor":500,"next_floor":1000,"next_name":"Gold"}}""")
+        on("arena_summary", """{"league":{"rank":4,"size":22,"tier":2,"name":"Silver","icon":"🥈","xp":240}}""")
+        on("todo_for", """[{"task_id":"t1","task_title":"Add and subtract round","task_section":"basics","task_category_id":"c1","done":true,"required_count":1,"done_count":1},
+            {"task_id":"t2","task_title":"Flash numbers","task_section":"flash","done":false,"required_count":2,"done_count":1},
+            {"task_id":"t3","task_title":"Square roots","task_section":"memoriad","task_activity_key":"square_roots","done":false}]""")
+        on("feature_allowed", "true")
+        on("my_rush_bests", """[{"seconds":60,"variant":"classic","mix":"add_sub","best":23}]""")
+        on("homework_assignments", """[{"id":"h1","title":"Workbook page 14","target_type":"all","activity_type":"paper","due_date":"2026-12-15","required_count":1,"instructions":"Show your working."}]""")
+        on("homework_completions", "[]")
+        on("my_live_duels", """{"enabled":true,"active":null,"sent":[],"invites":[],"rating":{"rating":1120,"won":9,"played":14}}""")
+        on("get_student_effective_access", """{"ok":true,"main_round_eligible":true,"settings":{"basics":{"allowed":true,"all":true},"flash":{"allowed":true},
+            "elements":{"allowed":true,"all":true},"memoriad":{"allowed":true,"all":true},"main_round":{"allowed":true,"eligible":true,"all":true}}}""")
+        on("categories", """[{"id":"c1","name":"Add and subtract"},{"id":"c2","name":"Multiplication"}]""")
+        val sums = List(40) { JSONObject().put("text", "${it + 12} + ${it * 3 + 7}") }
+        on("drill:start", JSONObject().put("session_id", "s1").put("title", "Add and subtract").put("time_limit_seconds", 60).put("questions", JSONArray(
+            listOf(JSONObject().put("rows", JSONArray(listOf(48, -17, 92, 35)))) + sums)).toString())
+        on("drill:submit", """{"correct":1,"attempted":1,"total":1,"saved":true}""")
+        on("flash_start", """{"session_id":"s2","numbers":[7,4,9,3,8],"settings":{"speed_ms":1000}}""")
+        on("flash_submit", """{"correct":true,"expected":31,"saved":true}""")
+    }
+
+    private fun settle(millis: Long = 0) {
+        repeat(12) {
+            Thread.sleep(8)
+            shadowOf(Looper.getMainLooper()).idle()
+            rule.mainClock.advanceTimeBy(64)
+        }
+        var left = millis
+        while (left > 0) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+            rule.mainClock.advanceTimeBy(100)
+            left -= 100
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> put(field: String, value: T) {
+        val state = StagingModel::class.java.getDeclaredField("$field\$delegate").apply { isAccessible = true }.get(model)
+        (state as androidx.compose.runtime.MutableState<T>).value = value
+    }
+
+    /** Signs in the way the app does, except for the Android keystore, which does not exist here. */
+    private fun open(tall: Int? = null, signedIn: Boolean = true) {
+        if (tall != null) {
+            RuntimeEnvironment.setQualifiers("w411dp-h${tall}dp-xhdpi")
+            rule.activityRule.scenario.recreate()
+        }
+        rule.mainClock.autoAdvance = false
+        model = StagingModel(ApplicationProvider.getApplicationContext<Application>())
+        settleLooper()
+        if (signedIn) {
+            val service = DuelService {}
+            val worker = Thread { service.login("kid", "test") }.apply { start() }
+            worker.join()
+            StagingModel::class.java.getDeclaredField("service").apply { isAccessible = true }.set(model, service)
+            put("signedIn", true)
+            model.home()
+        }
+        rule.activity.setContentForTest(model)
+        settle()
+        if (signedIn) {
+            CoroutineScope(Dispatchers.Main).launch { model.refreshDashboard() }
+            settle()
+            put("coins", 240)
+            put("lobby", JSONObject(FakeTrendz.replies.getValue("my_live_duels")(JSONObject())))
+            put("online", listOf(JSONObject("""{"id":"p1","display_name":"Aarav Shah","friend":true}""")))
+            settle()
+        }
+    }
+
+    private fun settleLooper() = repeat(5) { Thread.sleep(5); shadowOf(Looper.getMainLooper()).idle() }
+
+    private fun ComponentActivity.setContentForTest(model: StagingModel) = rule.runOnUiThread {
+        // Not StagingDuels: its root also joins the live lobby over a web socket, which must not happen in a test.
+        setContent { TrendzTrackerTheme { GameTheme { GameShell(model) } } }
+    }
+
+    private fun shot(name: String) {
+        assertEquals("", model.error)
+        val folder = System.getenv("TRENDZ_SHOTS") ?: return
+        val dialog = ShadowDialog.getLatestDialog()?.takeIf { it.isShowing }
+        val base: View = rule.activity.window.decorView
+        val picture = Bitmap.createBitmap(base.width, base.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(picture)
+        base.draw(canvas)
+        dialog?.window?.decorView?.let {
+            canvas.drawColor(0x66000000)
+            canvas.translate((base.width - it.width) / 2f, (base.height - it.height) / 2f)
+            it.draw(canvas)
+        }
+        File(folder).mkdirs()
+        File(folder, "$name.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun tap(text: String) {
+        rule.onAllNodes(hasClickAction() and (hasText(text) or hasAnyDescendant(hasText(text)) or hasContentDescription(text))).onLast().performClick()
+        settle()
+    }
+    private fun sees(text: String) = assertTrue("\"$text\" is not on screen", rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty())
+
+    @Test fun signIn() { open(signedIn = false); sees("Student sign-in"); shot("01-signin") }
+
+    @Test fun home() { open(); sees("Flash numbers"); shot("02-home") }
+    @Test fun homeTall() { open(2300); sees("Workbook page 14"); shot("03-home-all") }
+    @Test fun settings() { open(); tap("Settings"); shot("04-settings") }
+
+    @Test fun arenaAndTimedRound() {
+        open()
+        model.openArena(); settle()
+        sees("Practice Arena"); shot("05-arena")
+        model.configureTraining(PracticeMode.Basics); settle()
+        shot("06-training-setup")
+        tap("Start round"); shot("07-countdown")
+        settle(3500)
+        sees("48"); shot("08-question")
+        "158".forEach { tap("$it") }
+        assertEquals("158", model.trainingRun?.input)
+        shot("09-question-typed")
+        tap("GO")
+        assertEquals(listOf("158"), model.trainingRun?.answers?.toList())
+        tap("Finish and save")
+        sees("1 of 1"); shot("10-result")
+        assertEquals("[\"158\"]", FakeTrendz.calls.last { it.first == "drill:submit" }.second.getJSONArray("answers").toString())
+        tap("Play again")
+        assertNull(model.trainingRun)
+    }
+
+    @Test fun flashRound() {
+        open()
+        model.openArena(); settle()
+        model.configureTraining(PracticeMode.Flash); settle()
+        shot("11-flash-setup")
+        tap("Start round"); settle(4000); shot("12-flash-number")
+        settle(5000)
+        "31".forEach { tap("$it") }
+        shot("13-flash-answer")
+        tap("GO")
+        sees("Correct!"); shot("14-flash-result")
+    }
+
+    @Test fun duels() {
+        open(1300)
+        put("showInbox", true); settle(); sees("Aarav Shah challenged you!"); shot("15-duels")
+        model.selected = model.inbox.first(); settle(); shot("16-duel-intro")
+        model.selected = null
+        model.viewResult(model.inbox.last()); settle(1500); sees("You won!"); shot("17-duel-result")
+    }
+
+    @Test fun friends() { open(); model.openFriends(); settle(); sees("Meera Iyer"); shot("18-friends") }
+
+    @Test fun liveRace() {
+        open()
+        fun state(status: String, mine: Int, start: Long) = JSONObject().put("status", status).put("result", if (status == "done") "won" else JSONObject.NULL)
+            .put("category_name", "Add and subtract").put("server_now", Instant.ofEpochMilli(0).toString().replace("Z", "+00:00"))
+            .put("start_at", Instant.ofEpochSecond(start).toString().replace("Z", "+00:00")).put("end_at", Instant.ofEpochSecond(start + 60).toString().replace("Z", "+00:00"))
+            .put("me", JSONObject().put("attempted", mine).put("correct", mine).put("score", mine).put("xp", 30))
+            .put("other", JSONObject().put("name", "Aarav Shah").put("attempted", 4).put("correct", 4).put("score", 4))
+            .put("questions", JSONArray(List(30) { JSONObject().put("text", "${it + 21} + 34") })).put("rematch_id", JSONObject.NULL).toString()
+        on("drill:live_queue", """{"duel_id":"r1"}""")
+        on("live_duel_state", state("live", 6, -10))
+        model.playNow(); settle(600)
+        sees("27 + 34"); shot("19-race")
+        on("live_duel_state", state("done", 12, -70))
+        settle(2500); sees("You won the race!"); shot("20-race-won")
+    }
+
+    @Test fun rush() {
+        on("rush_leaderboard", """[{"rank":1,"display_name":"Zoya Khan","best":31},{"rank":2,"display_name":"You","best":23,"is_me":true}]""")
+        on("drill:rush_start", JSONObject().put("session_id", "r").put("seconds", 60).put("variant", "survival").put("prep_seconds", 3)
+            .put("questions", JSONArray(List(50) { JSONObject().put("text", "${it + 4} + 5").put("answer", it + 9) })).toString())
+        on("drill:rush_submit", """{"correct":12,"score":12,"attempted":13,"best":23,"is_best":false,"saved":true}""")
+        open(1150)
+        model.openRush(); settle(400); sees("Zoya Khan"); shot("21-rush-setup")
+        tap("Start Rush"); settle(3300)
+        val run = requireNotNull(model.rush)
+        repeat(6) { run.enter("${it + 9}", android.os.SystemClock.elapsedRealtime()) }
+        settle(); assertEquals(6, run.score); shot("22-rush")
+        model.finishRush(); settle(1500); shot("23-rush-result")
+    }
+
+    @Test fun journey() {
+        val paper = """{"session_id":"j","minutes":5,"pass_percent":80,"questions":[{"n":1,"type":"add","prompt":{"nums":["34","-12","58"]}},{"n":2,"type":"mul","prompt":{"a":"24","b":"6"}}]}"""
+        on("my_world", """{"level":"Level 1","mascot":{"kind":"turtle"},"boss_attempts_today":1,"stages":[{"title":"Small friends","done":3,"rounds_needed":3,"min_accuracy":80},
+            {"title":"Big friends","done":3,"rounds_needed":3,"min_accuracy":80},{"title":"Two digits","done":1,"rounds_needed":3,"min_accuracy":80},{"title":"Minus trail","done":0,"rounds_needed":3,"min_accuracy":80},{"title":"Mixed reef","done":0,"rounds_needed":3,"min_accuracy":80}]}""")
+        on("drill:journey_start", paper)
+        on("drill:journey_submit", """{"kind":"boss","passed":true,"correct":2,"total":2,"percent":100,"review":[]}""")
+        open(1500)
+        model.openPage(PlayerTab.Journey); model.journey(); settle(); sees("Abacus Atoll"); shot("24-journey")
+        model.startJourney("boss"); settle(); shot("25-journey-round")
+        model.finishJourney(requireNotNull(model.expedition)); settle(1500); sees("Boss beaten!"); shot("26-journey-result")
+    }
+
+    @Test fun rewards() {
+        val all = JSONObject(SHOP)
+        JSONObject(REWARDS).let { extra -> extra.keys().forEach { all.put(it, extra.get(it)) } }
+        on("avatar_store_state", all.toString())
+        on("chest_claim", """{"coins":25,"balance":265,"card":{"name":"Aryabhata","rarity":"epic","fact":"He worked out the length of a year with great care."}}""")
+        open(1150)
+        model.openRewards(); settle()
+        sees("Daily prize"); shot("27-rewards")
+        tap("Open daily prize"); settle(2500); sees("+25 coins"); shot("28-chest")
+        tap("Done"); tap("Cards 1/2"); sees("Aryabhata"); shot("29-cards")
+    }
+
+    @Test fun shop() {
+        open(1150)
+        model.openPage(PlayerTab.Store); settle(); sees("Spiky"); shot("30-shop")
+        tap("Try on"); sees("Spend 80 coins?"); shot("31-shop-try")
+    }
+
+    @Test fun me() {
+        on("my_profile", """{"profile":{"id":"$ME","full_name":"Riya Patel","level":"Level 1","student_code":"BAR_01","motto":"One bead at a time"},"tier":{"name":"Silver"},"season_xp":620,"week_xp":240,"lifetime_xp":1840,"rounds_total":86,
+            "streak":{"current":5,"best":12},"bests":[{"label":"Rush, 1 min","day":"2026-12-10","score":"23"}],"badges":[{"name":"First round","icon":"🎯","description":"Finish one round","earned_at":"2026-11-02"},{"name":"Week warrior","icon":"🔥","description":"Practise 7 days in a row"},{"name":"Sharp eye","icon":"👁️","description":"Get 100% in a flash round"}]}""")
+        val rows = """[{"rank":1,"display_name":"Zoya Khan","xp":410,"value":410,"zone":"up"},{"rank":2,"display_name":"Aarav Shah","xp":300,"value":300},{"rank":3,"display_name":"Meera Iyer","xp":280,"value":280},{"rank":4,"display_name":"Riya Patel","xp":240,"value":240,"is_me":true,"zone":"down"}]"""
+        on("league_board", """{"tier":2,"tiers":[{"tier":1,"name":"Bronze","icon":"🥉"},{"tier":2,"name":"Silver","icon":"🥈"},{"tier":3,"name":"Gold","icon":"🥇"}],"rows":$rows}""")
+        on("leaderboard", rows)
+        open(1150)
+        model.openPage(PlayerTab.Profile); settle(); sees("Riya Patel"); shot("32-me")
+        tap("Badges"); sees("1 of 3 unlocked"); shot("33-badges")
+        tap("League"); sees("Silver League"); shot("34-league")
+        tap("Ranks"); sees("Leaderboard"); shot("35-ranks")
+    }
+
+    @Test fun weeklyTest() {
+        on("my_weekly_tests", """[{"id":"w1","title":"Week 12 test","type":"online","state":"open","test_date":"2026-12-13","sections":[{"section_id":"a","name":"Basics","kind":"basics","seconds":60,"position":1},{"section_id":"b","name":"Flash","kind":"flash","question_count":3,"tries_started":1,"position":2}]}]""")
+        on("weekly-test:start", """{"kind":"basics","category_id":"c1","session_id":"w","limits":{"concentration_seconds":3,"time_limit_seconds":60},"questions":[{"text":"12 + 9"},{"text":"40 - 13"}]}""")
+        on("weekly-test:submit", """{"correct":1,"total":2,"done":true}""")
+        open()
+        model.loadWeekly(); settle(); sees("Week 12 test"); shot("36-weekly")
+        tap("Start"); sees("This uses an official attempt."); shot("37-weekly-confirm")
+        tap("Start now"); settle(3500); sees("Official test"); sees("12 + 9"); shot("38-weekly-question")
+        "21".forEach { tap("$it") }; tap("GO"); tap("Finish and save")
+        sees("Section submitted"); shot("39-weekly-result")
+    }
+
+    @Test fun report() {
+        on("student_month_report", """{"month_start":"2026-12-01","days_elapsed":13,"practice":{"correct":312,"total":360,"practice_days":9,"entries":24,"accuracy":86.7,"qpm":14.2},"previous":{"practice_days":7,"entries":30,"accuracy":82.1,"qpm":12.9},
+            "weeks":[{"week_start":"2026-12-01","entries":14,"accuracy":85},{"week_start":"2026-12-08","entries":10,"accuracy":89}],"categories":[{"name":"Addition","section":"basics","entries":12,"accuracy":93,"wrong":4},{"name":"Square roots","section":"memoriad","entries":5,"accuracy":71,"wrong":9}],
+            "attendance":{"present":4,"absent":1,"excused":0,"percent":80},"targets":{"measured":3,"met":2},"streak":{"current":5,"best":12}}""")
+        open(1700)
+        model.openPage(PlayerTab.Report); settle(); sees("312 of 360 correct"); shot("40-report")
+    }
+
+    @Test fun notices() {
+        on("my_notifications", """[{"ref":"ann:1","kind":"announcement","title":"No class on Friday","body":"Enjoy the holiday!","created_at":"2026-12-12"}]""")
+        on("student_messages", """[{"id":"m1","title":"Great work this week","body":"Your flash rounds are getting faster.","created_at":"2026-12-12"}]""")
+        open()
+        model.openNotices(); settle(); sees("Great work this week"); shot("41-messages")
+    }
+
+    @Test fun worksheets() {
+        fun sheet(mode: PracticeMode, config: TrainingConfig, questions: String, name: String) {
+            put("trainingRun", TrainingRun(config, JSONObject("""{"session_id":"x","prep_seconds":0,"time_limit_seconds":300,"questions":$questions}"""), android.os.SystemClock.elapsedRealtime()))
+            put("training", TrainingOptions(mode, emptyMap())); put("arena", emptyList<PracticeMode>())
+            settle(300); shot(name)
+        }
+        open()
+        sheet(PracticeMode.Memory, TrainingConfig(false, "calendar:25", memory = true), """[[1987,3,14],[2031,5,2]]""", "50-calendar")
+        sheet(PracticeMode.Memory, TrainingConfig(false, "square_roots:10", memory = true), """[4829104756,1234567890]""", "51-root")
+        sheet(PracticeMode.Elements, TrainingConfig(false, "ratio", elements = true), """["4 : 14","3 : 6"]""", "52-element")
+    }
+
+    @Test fun mainRound() {
+        on("jmcwc:status", """{"assigned":true,"paper_available":true,"group_key":"junior1","categories":[{"key":"add","label":"Addition"}],"paper":{"sections":[{"category_key":"add"}]},"attempts":[{"id":"m1","mode":"category","category_key":"add","status":"paused","answered_count":4,"created_at":"2026-12-11"}]}""")
+        open()
+        model.openArena(); settle(); model.openMain(); settle(); sees("Full paper"); shot("53-main")
+        put("mainRun", MainRun(JSONObject("""{"id":"m1","lease_id":"l","mode":"category","status":"running","active_ms":65000,"questions":[{"id":"q1","prompt":"48 + 17 + 92","text":"48 + 17 + 92","category_key":"add"},{"id":"q2","prompt":"9 + 8","text":"9 + 8","category_key":"add"}]}""")))
+        settle(); shot("54-main-round")
+    }
+
+    @Test fun challengeAndCelebration() {
+        on("duel_options", """{"daily_limit":5,"created_today":1,"opponents":[{"id":"p1","display_name":"Aarav Shah"},{"id":"p2","display_name":"Meera Iyer","busy":true}],"categories":[{"id":"c1","name":"Add and subtract"},{"id":"c2","name":"Multiplication"}]}""")
+        open()
+        model.chooseClassmate(); settle(); tap("Aarav Shah"); sees("Challenge Aarav Shah"); shot("55-challenge")
+        model.home(); settle()
+        on("streak_for", """{"current_streak":7,"best_streak":12,"active_today":true,"shields":1}""")
+        CoroutineScope(Dispatchers.Main).launch { model.refreshDashboard() }
+        settle(700); sees("7-day streak!"); shot("56-celebration")
+    }
+
+    @Test fun smallPhoneWithLargeText() {
+        RuntimeEnvironment.setQualifiers("w320dp-h1400dp-port-xhdpi")
+        RuntimeEnvironment.setFontScale(1.3f)
+        rule.activityRule.scenario.recreate()
+        open()
+        shot("60-small-home")
+        model.openArena(); settle(); shot("61-small-arena")
+        model.openPage(PlayerTab.Store); settle(); shot("62-small-shop")
+    }
+
+    @Test fun roundFitsSmallPhoneAndLandscape() {
+        open()
+        model.openArena(); settle()
+        model.configureTraining(PracticeMode.Basics); settle()
+        tap("Start round"); settle(3500)
+        for (size in listOf("w320dp-h568dp-port", "w780dp-h360dp-land")) {
+            RuntimeEnvironment.setQualifiers("$size-xhdpi")
+            rule.activityRule.scenario.recreate()
+            rule.activity.setContentForTest(model); settle()
+            for (key in listOf("1", "0", "GO")) rule.onAllNodes(hasClickAction() and (hasText(key) or hasContentDescription(key))).onLast().assertIsDisplayed()
+            val slot = rule.onNodeWithTag("answer_slot").getUnclippedBoundsInRoot().top
+            repeat(4) { i -> assertTrue("row $i is cut off at $size", rule.onNodeWithTag("question_row_$i", true).getUnclippedBoundsInRoot().bottom <= slot) }
+            shot("42-round-${size.take(5)}")
+        }
+    }
+}
+
+private const val SHOP = """{"is_self":true,"extras_enabled":true,"coins":{"balance":240},"season_theme":"winter","style":{"mode":"avatar","look":null,"extras":{"pet":"fox"}},
+    "items":[{"key":"hair.short","slot":"hair","name":"Short","owned":true,"price":0},{"key":"hair.spiky","slot":"hair","name":"Spiky","price":60},{"key":"hair.curly","slot":"hair","name":"Curly","price":400},
+    {"key":"hair.bun","slot":"hair","name":"Bun","unlock":"streak_30","how":"Reach a 30-day streak","price":0},{"key":"hair.braids","slot":"hair","name":"Braids","price":80,"featured":true}]}"""
+
+private const val REWARDS = """{"coins":{"balance":240},"odds":{"daily":{"card_chance":35,"item_chance":5},"weekly":{"card_chance":100,"item_chance":20},"levelup":{"card_chance":100,"item_chance":50}},
+    "chests":{"daily":{"period":"2026-12-13","ready":true},"weekly":{"period":"2026-W50","ready":false,"quests":[{"label":"Play 10 rounds","goal":10,"done":7},{"label":"Practise on 4 days","goal":4,"done":4}]},
+    "levelup":{"season_xp":620,"tier":{"next_floor":1000,"next_name":"Gold"}}},
+    "cards":[{"number":1,"name":"Aryabhata","subtitle":"The sky counter","rarity":"epic","fact":"He worked out the length of a year with great care.","copies":2},{"number":2,"name":"Shakuntala Devi","subtitle":"The human computer","rarity":"legendary","fact":"…","copies":0}]}"""

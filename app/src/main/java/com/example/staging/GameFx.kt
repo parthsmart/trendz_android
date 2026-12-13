@@ -83,7 +83,7 @@ internal fun FxOnIncrease(counter: Int, fx: Fx, feel: GameFeel = rememberGameFee
     }
 }
 
-/** "🔥 ×5 combo" that pops a little each time the streak of correct answers grows. */
+/** "×5 combo" that pops a little each time the streak of correct answers grows. */
 @Composable
 internal fun ComboMeter(combo: Int) {
     val scale by androidx.compose.animation.core.animateFloatAsState(
@@ -101,14 +101,14 @@ internal fun ComboMeter(combo: Int) {
         if (combo >= 3) androidx.compose.material3.Text(comboLabel(combo),
             androidx.compose.ui.Modifier.graphicsLayer { scaleX = scale * bump.value; scaleY = scale * bump.value },
             style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
-            color = androidx.compose.ui.graphics.Color(0xFFE8590C),
+            color = Play.Gold,
             fontWeight = androidx.compose.ui.text.font.FontWeight.Black)
     }
 }
 
 internal fun comboLabel(combo: Int) = when {
-    combo >= 15 -> "🔥 ×$combo  UNSTOPPABLE"
-    combo >= 10 -> "🔥 ×$combo  ON FIRE"
-    combo >= 5 -> "🔥 ×$combo  combo!"
-    else -> "🔥 ×$combo"
+    combo >= 15 -> "×$combo unstoppable"
+    combo >= 10 -> "×$combo on fire"
+    combo >= 5 -> "×$combo combo"
+    else -> "×$combo"
 }

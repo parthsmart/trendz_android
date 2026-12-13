@@ -1,6 +1,7 @@
 package com.example.staging
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -10,9 +11,15 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import org.json.JSONObject
 
 enum class FriendAction(val rpc: String, val label: String) {
@@ -38,9 +45,9 @@ internal fun JSONObject.people(key: String, search: String = ""): List<JSONObjec
 @Composable
 internal fun FriendsScreen(model: StagingModel, home: JSONObject) {
     BackHandler { model.closeFriends() }
-    TextButton(model::closeFriends, enabled = !model.busy) { Text("← Back to Duels") }
+    GameTitleBar("Friends", model::closeFriends, !model.busy)
     if (home.optJSONObject("enabled")?.optBoolean("friends") != true) {
-        Text("Your centre has turned off Friends.")
+        GameEmpty("Friends is off", "Your centre has turned off Friends.")
         return
     }
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -49,27 +56,19 @@ internal fun FriendsScreen(model: StagingModel, home: JSONObject) {
     val requests = home.people("requests")
     val online = friends.count { it.getString("id") in model.presentIds }
     val incoming = requests.count { FriendAction.ACCEPT in it.friendActions() }
-    Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(
-        Color(0xFF121D49), Color(0xFF3445AD))), RoundedCornerShape(24.dp)).padding(20.dp)) {
-        Text("Friends", color = Color.White, style = MaterialTheme.typography.headlineLarge)
-        Text(if (model.presenceReady) "$online online  ·  ${friends.size} total" else "${friends.size} total",
-            color = Color(0xFFFFCE60), style = MaterialTheme.typography.titleMedium)
+    Text(if (model.presenceReady) "$online online · ${friends.size} in total" else "${friends.size} in total", style = MaterialTheme.typography.titleMedium)
+    GameChoices(listOf(0 to "Friends", 1 to if (incoming == 0) "Requests" else "Requests ($incoming)", 2 to "Find"), tab) { tab = it; search = "" }
+    GamePanel(padding = PaddingValues(12.dp)) {
+        OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Search by name") }, shape = MaterialTheme.shapes.medium)
     }
-    TabRow(selectedTabIndex = tab) {
-        listOf("Friends", if (incoming == 0) "Requests" else "Requests ($incoming)", "Find").forEachIndexed { i, label ->
-            Tab(selected = tab == i, onClick = { tab = i; search = "" }, text = { Text(label) })
-        }
-    }
-    OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), singleLine = true,
-        label = { Text("Search by name") })
     val rows = home.people(listOf("friends", "requests", "classmates")[tab], search)
         .sortedByDescending { if (tab == 1) FriendAction.ACCEPT in it.friendActions() else it.getString("id") in model.presentIds }
-    if (rows.isEmpty()) Text(when {
-        search.isNotBlank() -> "No matches for this name."
-        tab == 0 -> "Use Find to add a classmate."
-        tab == 1 -> "No pending requests."
-        else -> "No more classmates to add."
-    })
+    if (rows.isEmpty()) GameEmpty(when {
+        search.isNotBlank() -> "No matches for this name"
+        tab == 0 -> "No friends yet"
+        tab == 1 -> "No pending requests"
+        else -> "No more classmates to add"
+    }, if (tab == 0 && search.isBlank()) "Open Find to add a classmate." else "")
     rows.forEach { person ->
         val id = person.getString("id")
         val name = person.getString("name")
@@ -81,35 +80,23 @@ internal fun FriendsScreen(model: StagingModel, home: JSONObject) {
             person.optString("direction") == "out" -> "Request sent"
             else -> "Wants to be friends"
         }
-        OutlinedCard(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(Modifier.size(42.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
-                        contentAlignment = Alignment.Center) {
-                        Text(name.take(1).uppercase(), color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            style = MaterialTheme.typography.titleLarge)
-                    }
-                    Column(Modifier.weight(1f)) {
-                        Text(name, style = MaterialTheme.typography.titleMedium)
-                        Text(detail, style = MaterialTheme.typography.bodyMedium)
-                    }
+        GamePanel {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                PlayerFace(name, online = id in model.presentIds)
+                Column(Modifier.weight(1f)) {
+                    Text(name, style = MaterialTheme.typography.titleMedium)
+                    Text(detail, style = MaterialTheme.typography.bodySmall, color = Play.InkSoft)
                 }
+                if (tab == 2) GameButton({ model.friendAction(FriendAction.ADD, id) }, enabled = !model.busy, tone = Tone.Leaf) { Text("Add") }
                 if (tab == 0 && player != null && model.lobby?.optBoolean("enabled") == true &&
-                    model.lobby?.isNull("active") == true && model.lobby?.optJSONArray("sent")?.length() == 0) {
-                    Button({ model.invite(player) }, enabled = !model.busy && !model.lobbyOffline) { Text("Challenge live") }
-                }
-                val actions = when (tab) {
-                    1 -> person.friendActions()
-                    2 -> listOf(FriendAction.ADD)
-                    else -> emptyList()
-                }
-                if (actions.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    actions.forEach { action ->
-                        val click = { model.friendAction(action, id) }
-                        if (action == FriendAction.DECLINE || action == FriendAction.CANCEL)
-                            OutlinedButton(click, enabled = !model.busy) { Text(action.label) }
-                        else Button(click, enabled = !model.busy) { Text(action.label) }
-                    }
+                    model.lobby?.isNull("active") == true && model.lobby?.optJSONArray("sent")?.length() == 0)
+                    GameButton({ model.invite(player) }, enabled = !model.busy && !model.lobbyOffline, tone = Tone.Sea) { Text("Race") }
+            }
+            val actions = if (tab == 1) person.friendActions() else emptyList()
+            if (actions.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                actions.forEach { action ->
+                    GameButton({ model.friendAction(action, id) }, enabled = !model.busy,
+                        tone = if (action == FriendAction.ACCEPT) Tone.Leaf else Tone.Sand) { Text(action.label) }
                 }
             }
         }

@@ -1,12 +1,24 @@
 package com.example.staging
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import org.json.JSONArray
@@ -38,39 +50,37 @@ internal fun RushSetup(model: StagingModel) {
         catch (e: CancellationException) { throw e }
         catch (_: Exception) { failed = true }
     }
-    Row {
-        Text("Rush", Modifier.weight(1f), style = MaterialTheme.typography.headlineLarge)
-        TextButton(model::leaveRush, enabled = !model.busy) { Text("Back home") }
-    }
-    @Composable fun choices(options: Map<String, String>, current: String, select: (String) -> Unit) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            options.forEach { (key, label) ->
-                FilterChip(current == key, { select(key) }, { Text(label) }, enabled = !model.busy)
+    GameTitleBar("Rush", model::leaveRush, !model.busy)
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        listOf("classic" to "Classic", "survival" to "Survival").forEach { (key, label) ->
+            GamePanel(Modifier.weight(1f), if (variant == key) Tone.Sea else Tone.Paper, { variant = key }, !model.busy, PaddingValues(12.dp), 4.dp) {
+                if (key == "classic") BoltArt(Modifier.size(48.dp)) else HeartArt(Modifier.size(48.dp))
+                Text(label, style = MaterialTheme.typography.titleLarge)
+                Text(if (key == "classic") "Score all you can before time runs out" else "Three wrong answers and it’s over", style = MaterialTheme.typography.bodySmall)
             }
         }
     }
-    choices(mapOf("classic" to "Classic", "survival" to "Survival"), variant) { variant = it }
-    Text(if (variant == "classic") "Score as many as you can before time runs out." else "Three wrong answers end the run. Skip for free.")
-    choices(mapOf("60" to "1 min", "120" to "2 min", "180" to "3 min"), seconds.toString()) { seconds = it.toInt() }
-    if (restricted) Text("Add & subtract") else
-        choices(mapOf("add_sub" to "+ / −", "mul_div" to "× / ÷", "mixed" to "All four"), mix) { mix = it }
+    GameHeading("How long?")
+    GameChoices(listOf(60 to "1 min", 120 to "2 min", 180 to "3 min"), seconds, !model.busy) { seconds = it }
+    if (!restricted) {
+        GameHeading("What?")
+        GameChoices(listOf("add_sub" to "+ and −", "mul_div" to "× and ÷", "mixed" to "All four"), mix, !model.busy, Tone.Brass) { mix = it }
+    }
     val best = model.dashboard?.rush?.let { config.best(it) }
-    Text(best?.let { "Personal best · $it correct" } ?: "Set your first record for this combination")
-    Button({ model.startRush(config) }, Modifier.fillMaxWidth(), enabled = !model.busy) { Text("Start Rush") }
-    Text("Level leaderboard", style = MaterialTheme.typography.titleLarge)
-    choices(mapOf("week" to "This week", "month" to "This month"), period) { period = it }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        TrophyArt(Modifier.size(40.dp))
+        Text(best?.let { "Your best: $it correct" } ?: "No score here yet. Set your first one!", style = MaterialTheme.typography.titleLarge)
+    }
+    GameButton({ model.startRush(config) }, Modifier.fillMaxWidth(), enabled = !model.busy, big = true) { Text("Start Rush") }
+    GameHeading("Top scores in your level")
+    GameChoices(listOf("week" to "This week", "month" to "This month"), period, !model.busy) { period = it }
     val board = rows
     when {
-        failed -> TextButton({ retry++ }) { Text("Leaderboard unavailable · Retry") }
-        board == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
-        board.length() == 0 -> Text("No scores yet. Take the lead!")
-        else -> repeat(board.length()) { i ->
-            val row = board.getJSONObject(i)
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("#${row.optInt("rank")}")
-                Text(if (row.optBoolean("is_me")) "You" else row.optString("display_name"), Modifier.weight(1f))
-                Text("${row.optInt("best")} correct", style = MaterialTheme.typography.titleMedium)
-            }
+        failed -> GameEmpty("Scores didn’t load") { GameButton({ retry++ }, tone = Tone.Sand) { Text("Try again") } }
+        board == null -> GameLoading("Loading scores…")
+        board.length() == 0 -> GameEmpty("No scores yet", "Take the lead!")
+        else -> board.records().forEach { row ->
+            BoardRow("#${row.optInt("rank")}", row.optInt("rank"), row.optString("display_name"), "${row.optInt("best")}", row.optBoolean("is_me"))
         }
     }
 }

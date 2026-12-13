@@ -2,12 +2,26 @@ package com.example.staging
 
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.ui.screens.NumericKeypad
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
@@ -72,10 +86,8 @@ internal fun RushScreen(model: StagingModel, run: RushSprint) {
     var confirm by remember { mutableStateOf(false) }
     val result = run.result
     BackHandler { if (result != null) model.leaveRush() else confirm = true }
-    if (confirm && result == null) AlertDialog(onDismissRequest = { confirm = false },
-        title = { Text("Leave Rush?") }, text = { Text("You’ll lose this sprint’s unsaved answers.") },
-        confirmButton = { TextButton(model::leaveRush, enabled = !model.busy) { Text("Leave") } },
-        dismissButton = { TextButton({ confirm = false }) { Text("Keep playing") } })
+    if (confirm && result == null) GameConfirm("Leave Rush?", "The answers from this round won’t be saved.", "Leave", "Keep playing",
+        model::leaveRush, { confirm = false }, !model.busy)
     LaunchedEffect(run) {
         while (!run.ended) {
             now = SystemClock.elapsedRealtime()
@@ -89,40 +101,43 @@ internal fun RushScreen(model: StagingModel, run: RushSprint) {
     val feel = rememberGameFeel()
     FxOnIncrease(run.score, Fx.Correct, feel)
     FxOnIncrease(run.wrong, Fx.Wrong, feel)
-    FxOnIncrease(if (result?.optBoolean("personal_best") == true) 1 else 0, Fx.LevelUp, feel)
-    Text(if (run.survival) "Rush · Survival" else "Rush · Classic", style = MaterialTheme.typography.headlineSmall)
-    Text("${mixLabels[run.session.optString("mix", "add_sub")]} · ${run.duration / 60} min")
-    if (run.survival) Text(if (run.struckOut) "Three strikes · Round over" else "${3 - run.wrong} lives left · Skips are free")
-    when {
-        result != null -> {
-            Text("${result.getInt("score")} correct", style = MaterialTheme.typography.headlineLarge)
-            Text("${result.optInt("wrong")} wrong · ${result.optInt("skipped")} skipped")
-            if (result.optBoolean("personal_best")) Text("🏆 New personal best!", style = MaterialTheme.typography.titleLarge)
-            if (run.bestCombo >= 3) Text("Best combo: 🔥 ×${run.bestCombo}")
-            Button(model::leaveRush) { Text("Back to Home") }
+    if (result != null) {
+        val best = result.optBoolean("personal_best")
+        ResultStage(if (best) "New personal best!" else if (run.struckOut) "Three strikes!" else "Time’s up!", "${result.getInt("score")} correct", null, buildList {
+            add("Wrong" to "${result.optInt("wrong")}")
+            add("Skipped" to "${result.optInt("skipped")}")
+            add("Best combo" to "×${run.bestCombo}")
+        }, best, run, "${if (run.survival) "Survival" else "Classic"} · ${mixLabels[run.session.optString("mix", "add_sub")]} · ${run.duration / 60} min") {
+            GameButton(model::leaveRush, Modifier.fillMaxWidth(), enabled = !model.busy, big = true) { Text("Done") }
         }
-        run.ended -> if (model.busy) Text("Saving score…") else {
-            Button(model::finishRush) { Text("Retry save") }
-            TextButton({ confirm = true }) { Text("Leave") }
-        }
-        now < run.start -> {
-            Text("Get ready · ${(run.start - now + 999) / 1000}", style = MaterialTheme.typography.headlineLarge)
-            Text("Correct answers advance automatically. You can skip a question.")
-        }
-        !run.struckOut && now < run.end && run.index < run.questions.length() -> {
-            Text("${(run.end - now + 999) / 1000}s left  ·  ${run.score} correct")
+        return
+    }
+    val waiting = now < run.start
+    val playing = !waiting && !run.ended && !run.struckOut && now < run.end && run.index < run.questions.length()
+    PlayField(top = {
+        PlayTop({ confirm = true }, if (waiting) run.duration else ((run.end - now + 999) / 1000).toInt().coerceAtLeast(0),
+            if (waiting) 1f else (run.end - now) / (run.duration * 1000f), "${run.score}", "correct", !model.busy)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             ComboMeter(run.combo)
-            LinearProgressIndicator(progress = { (run.end - now) / (run.duration * 1000f) }, modifier = Modifier.fillMaxWidth())
-            Text(run.questions.getJSONObject(run.index).getString("text"), style = MaterialTheme.typography.displayMedium)
-            Text(run.input.ifBlank { "Your answer" }, style = MaterialTheme.typography.headlineMedium)
-            NumericKeypad(run.input.toIntOrNull() != null, false, 48.dp,
-                { run.enter(run.input + it, SystemClock.elapsedRealtime()) },
-                { run.enter(run.input.dropLast(1), SystemClock.elapsedRealtime()) },
-                { run.advance(false, SystemClock.elapsedRealtime()) })
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                TextButton({ run.enter(if (run.input.startsWith("-")) run.input.drop(1) else "-" + run.input,
-                    SystemClock.elapsedRealtime()) }) { Text("Change sign") }
-                TextButton({ run.advance(true, SystemClock.elapsedRealtime()) }) { Text("Skip") }
+            Spacer(Modifier.weight(1f))
+            if (run.survival) Row(Modifier.semantics(mergeDescendants = true) { contentDescription = "${(3 - run.wrong).coerceAtLeast(0)} lives left" }) {
+                repeat(3) { HeartArt(Modifier.size(32.dp), it < 3 - run.wrong) }
+            }
+        }
+    }, keys = {
+        if (playing) GameKeypad(run.input.toIntOrNull() != null, { run.enter(run.input + it, SystemClock.elapsedRealtime()) },
+            { run.enter(run.input.dropLast(1), SystemClock.elapsedRealtime()) }, { run.advance(false, SystemClock.elapsedRealtime()) },
+            onSign = { run.enter(if (run.input.startsWith("-")) run.input.drop(1) else "-" + run.input, SystemClock.elapsedRealtime()) },
+            onSkip = { run.advance(true, SystemClock.elapsedRealtime()) })
+    }) {
+        when {
+            run.ended -> Column(Modifier.widthIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                GamePanel { Text(if (model.busy) "Saving your score…" else "Your score hasn’t been saved yet.", style = MaterialTheme.typography.titleLarge) }
+                if (!model.busy) GameButton(model::finishRush, Modifier.fillMaxWidth(), big = true) { Text("Retry save") }
+            }
+            waiting -> Countdown((run.start - now + 999) / 1000, "Right answers move on by themselves. Stuck? Skip it.")
+            playing -> PopStage(run.index, run.wrong, Modifier.fillMaxSize()) {
+                QuestionBoard(run.questions.getJSONObject(run.index).getString("text"), input = run.input, modifier = Modifier.fillMaxWidth())
             }
         }
     }

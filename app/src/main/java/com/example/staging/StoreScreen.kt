@@ -3,14 +3,31 @@ package com.example.staging
 import android.util.Base64
 import android.webkit.WebView
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -38,9 +55,9 @@ internal fun JSONObject.shopPrice() = optInt("price", optInt("cost", -1))
 
 @Suppress("SetJavaScriptEnabled")
 @Composable
-private fun Portrait(look: String) {
+private fun Portrait(look: String, size: Dp = 134.dp) {
     // Only bundled artwork runs here. Pass the student look as encoded data.
-    AndroidView(modifier = Modifier.size(134.dp), factory = { context ->
+    AndroidView(modifier = Modifier.size(size), factory = { context ->
         WebView(context).apply {
             settings.allowFileAccess = false
             settings.allowContentAccess = false
@@ -60,6 +77,9 @@ private fun Portrait(look: String) {
     })
 }
 
+private val skinTones = listOf(0xFFFBE3D1, 0xFFF2C7A5, 0xFFE0A97E, 0xFFC68858, 0xFF9A6440, 0xFF6B4226).map { Color(it) }
+private fun shelfName(key: String) = key.replace('_', ' ').replaceFirstChar { it.uppercase() }
+
 @Composable
 internal fun StoreScreen(model: StagingModel) {
     var state by remember { mutableStateOf<JSONObject?>(null) }
@@ -70,7 +90,7 @@ internal fun StoreScreen(model: StagingModel) {
     var slot by remember { mutableStateOf("hair") }
     var preview by remember { mutableStateOf<JSONObject?>(null) }
     preview?.let { RacePreview(it) { preview = null } }
-    var purchase by remember { mutableStateOf<JSONObject?>(null) }
+    var fitting by remember { mutableStateOf<JSONObject?>(null) }
     val scope = rememberCoroutineScope()
     fun request(action: String, value: String = "") {
         if (busy) return
@@ -98,53 +118,49 @@ internal fun StoreScreen(model: StagingModel) {
     }
     LaunchedEffect(Unit) { request("load") }
     BackHandler { if (!busy) model.playerPage(null) }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        TextButton({ model.playerPage(null) }, enabled = !busy) { Text("← Home") }
-        TextButton({ request("load") }, enabled = !busy) { Text("Refresh") }
+    GameTitleBar("Avatar shop", { model.playerPage(null) }, !busy, { request("load") })
+    val data = state
+    if (data == null) {
+        if (busy) GameLoading("Opening the shop…") else GameEmpty("The shop didn’t open", note)
+        return
     }
-    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-    if (note.isNotBlank()) Text(note)
-    val data = state ?: return
     val coins = data.getJSONObject("coins").getInt("balance")
     val categories = storeShelves(data)
     val items = data.getJSONArray("items").records().filter { it.field("slot") in categories }
     val style = data.getJSONObject("style")
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        Portrait(look.toString())
-        Column {
-            Text("Avatar studio", style = MaterialTheme.typography.titleLarge)
-            Text("🪙  $coins coins", style = MaterialTheme.typography.titleMedium)
-            Button({ request("save", look.toString()) }, enabled = !busy) { Text("Save avatar") }
-            if (data.optBoolean("has_photo") && style.field("mode") == "avatar")
-                TextButton({ request("photo") }, enabled = !busy) { Text("Use photo") }
+    GamePanel(tone = Tone.Sea) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Box(Modifier.clip(RoundedCornerShape(18.dp)).background(Color.White)) { Portrait(look.toString()) }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    CoinArt(Modifier.size(28.dp))
+                    Text("$coins", style = MaterialTheme.typography.headlineSmall)
+                }
+                GameButton({ request("save", look.toString()) }, Modifier.fillMaxWidth(), enabled = !busy, tone = Tone.Gold) { Text("Save look") }
+                if (data.optBoolean("has_photo") && style.field("mode") == "avatar")
+                    GameLink("Use photo", { request("photo") }, enabled = !busy)
+            }
         }
+        if (note.isNotBlank()) Text(note, style = MaterialTheme.typography.titleSmall)
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(!inventory, { inventory = false }, { Text("Store") })
-        FilterChip(inventory, { inventory = true }, { Text("Inventory · " + items.count { it.optBoolean("owned") }) })
-    }
-    var menu by remember { mutableStateOf(false) }
-    Box {
-        OutlinedButton({ menu = true }, Modifier.fillMaxWidth()) {
-            Text(slot.replace('_',' ').replaceFirstChar { it.uppercase() } + "  ▼")
-        }
-        DropdownMenu(menu, { menu = false }) {
-        categories.forEach { key ->
-            DropdownMenuItem({ Text(key.replace('_',' ').replaceFirstChar { it.uppercase() }) }, { slot = key; menu = false })
-        }
-        }
-    }
+    GameChoices(listOf(false to "Shop", true to "My things " + items.count { it.optBoolean("owned") }), inventory, tone = Tone.Brass) { inventory = it }
+    GamePicker(categories.map { it to shelfName(it) }, slot, "Shelf") { slot = it }
     if (inventory && slot in shelves) {
-        Text("Skin tone · Tap to preview")
-        Row(Modifier.horizontalScroll(rememberScrollState())) {
-            repeat(6) { i ->
-                FilterChip(look.optInt("skin") == i, { look = JSONObject(look.toString()).put("skin", i) }, { Text("${i+1}") })
+        Text("Skin tone", style = MaterialTheme.typography.titleSmall)
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            skinTones.forEachIndexed { i, tone ->
+                val on = look.optInt("skin") == i
+                Box(Modifier.size(48.dp).selectable(on, role = Role.RadioButton) { look = JSONObject(look.toString()).put("skin", i) }
+                    .semantics { contentDescription = "Skin tone ${i + 1}" }
+                    .background(tone, CircleShape).border(if (on) 5.dp else 2.dp, if (on) Play.Sea else Play.Paper, CircleShape))
             }
         }
     }
-    if (slot == "accessory") Text("Wear up to two. Tap again to remove.")
+    if (slot == "accessory") Text(if (inventory) "Wear up to two. Tap again to remove." else "You can wear two at once.")
     val list = items.filter { it.field("slot") == slot && it.optBoolean("owned") == inventory }
-    if (list.isEmpty()) Text(if (inventory) "No items here yet." else "You own this whole collection!")
+    if (list.isEmpty()) GameEmpty(if (inventory) "Nothing here yet" else "You own this whole collection!")
+    fun buyable(item: JSONObject) = item.field("unlock").isEmpty() && item.shopPrice() > 0 &&
+        item.field("season").let { it.isBlank() || it == data.field("season_theme") }
     list.forEach { item ->
         val key = item.getString("key")
         val value = key.substringAfter('.')
@@ -152,40 +168,52 @@ internal fun StoreScreen(model: StagingModel) {
         val worn = if (slot == "accessory") look.optJSONArray("accessories")?.let { a ->
             (0 until a.length()).any { a.optString(it) == value }
         } == true else look.field(slot) == value
-        val locked = item.field("unlock").isNotEmpty()
-        val seasonal = item.field("season").let { it.isNotBlank() && it != data.field("season_theme") }
-        OutlinedCard(Modifier.fillMaxWidth()) {
-            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        GamePanel(tone = if (inventory && slot in shelves && worn) Tone.Gold else Tone.Paper, padding = PaddingValues(13.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Column(Modifier.weight(1f)) {
-                    Text(item.field("name"), style = MaterialTheme.typography.titleMedium)
-                    if (slot in listOf("runner", "pet", "entrance", "victory", "sound_pack"))
-                        TextButton({ preview = item }) { Text("Preview") }
-                    if (!inventory) Text(when {
-                        locked -> item.field("how").ifBlank { "Earn through practice" }
-                        seasonal -> "Season exclusive"
-                        else -> "$price coins" + if (item.optBoolean("featured")) " · Sale" else ""
-                    })
+                    Text(item.field("name"), style = MaterialTheme.typography.titleLarge)
+                    if (!inventory) {
+                        if (buyable(item)) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            CoinArt(Modifier.size(19.dp))
+                            Text("$price" + when {
+                                coins < price -> " · ${price - coins} more to go"
+                                item.optBoolean("featured") -> " · Sale"
+                                else -> ""
+                            }, style = MaterialTheme.typography.titleSmall)
+                        } else Text(if (item.field("unlock").isNotEmpty()) item.field("how").ifBlank { "Earn through practice" }
+                            else if (price > 0) "Season exclusive" else "Not for sale")
+                    }
+                    if (slot in listOf("runner", "pet", "entrance", "victory", "sound_pack")) GameLink("Preview", { preview = item })
                 }
                 if (inventory && slot == "emote_pack") Text("Unlocked")
                 else if (inventory && slot !in shelves) {
                     val active = style.optJSONObject("extras")?.field(slot).orEmpty().ifBlank { "none" } == value
-                    TextButton({ request("equip", if (active) "$slot.none" else key) }, enabled = !busy && !(active && value == "none")) {
+                    GameButton({ request("equip", if (active) "$slot.none" else key) }, enabled = !busy && !(active && value == "none"),
+                        tone = if (active) Tone.Sand else Tone.Leaf) {
                         Text(if (!active) "Equip" else if (value == "none") "Selected" else "Remove")
                     }
-                } else if (inventory) TextButton({ look = tryOn(look, key) }, enabled = !busy) {
-                    Text(if (!worn) "Try on" else if (slot == "accessory") "Remove" else "Selected")
-                } else if (!locked && !seasonal && price > 0) {
-                    OutlinedButton({ purchase = item }, enabled = !busy && coins >= price) {
-                        Text(if (coins >= price) "Buy" else "Need ${price-coins} more")
-                    }
-                }
+                } else if (inventory) GameButton({ look = tryOn(look, key) }, enabled = !busy, tone = if (worn) Tone.Sand else Tone.Leaf) {
+                    Text(if (!worn) "Wear" else if (slot == "accessory") "Remove" else "Wearing")
+                } else if (slot in shelves) GameButton({ fitting = item }, enabled = !busy, tone = Tone.Leaf) { Text("Try on") }
+                else if (buyable(item)) GameButton({ fitting = item }, enabled = !busy && coins >= price, tone = Tone.Leaf) { Text("Buy") }
             }
         }
     }
-    purchase?.let { item ->
-        AlertDialog(onDismissRequest = { purchase = null }, title = { Text("Buy " + item.field("name") + "?") },
-            text = { Text("Spend ${item.shopPrice()} coins? You’ll have ${coins-item.shopPrice()} left.") },
-            confirmButton = { Button({ purchase = null; request("buy", item.getString("key")) }) { Text("Confirm purchase") } },
-            dismissButton = { TextButton({ purchase = null }) { Text("Cancel") } })
+    fitting?.let { item ->
+        val price = item.shopPrice()
+        val open = buyable(item)
+        AlertDialog(onDismissRequest = { fitting = null }, title = { Text(item.field("name"), style = MaterialTheme.typography.headlineSmall) },
+            text = {
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (item.field("slot") in shelves) Portrait(tryOn(look, item.getString("key")).toString(), 190.dp)
+                    Text(when {
+                        !open -> item.field("how").ifBlank { "This one can’t be bought right now." }
+                        coins >= price -> "Spend $price coins? You’ll have ${coins - price} left."
+                        else -> "$price coins. You need ${price - coins} more."
+                    }, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
+                }
+            },
+            confirmButton = { if (open && coins >= price) GameButton({ fitting = null; request("buy", item.getString("key")) }, enabled = !busy, tone = Tone.Gold) { Text("Buy for $price") } },
+            dismissButton = { GameButton({ fitting = null }, tone = Tone.Sand) { Text("Close") } })
     }
 }

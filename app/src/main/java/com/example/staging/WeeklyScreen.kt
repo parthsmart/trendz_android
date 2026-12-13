@@ -1,11 +1,23 @@
 package com.example.staging
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -57,75 +69,75 @@ internal fun WeeklyScreen(model: StagingModel) {
         else model.playerPage(null)
     }
     BackHandler { back() }
-    TextButton({ back() }, enabled = !model.busy) {
-        Text(if (run != null && run.result == null) "Leave section" else if (history != null || run != null) "← Tests" else "← Home")
-    }
-    if (leaving) AlertDialog(onDismissRequest = { leaving = false }, title = { Text("Leave section?") },
-        text = { Text("Unsaved answers will be lost and you may lose this attempt.") },
-        confirmButton = { TextButton({ leaving = false; model.loadWeekly(practiceId) }) { Text("Leave") } },
-        dismissButton = { TextButton({ leaving = false }) { Text("Keep playing") } })
+    if (leaving) GameConfirm("Leave section?", "Unsaved answers will be lost and you may lose this attempt.", "Leave", "Keep going",
+        { leaving = false; model.loadWeekly(practiceId) }, { leaving = false }, !model.busy)
     if (run != null) {
-        Text(if (history == null) "Official test" else "Practice only", style = MaterialTheme.typography.labelLarge)
+        val label = if (history == null) "Official test" else "Practice only"
         val result = run.result
-        if (result == null) TrainingPlayer(model, run)
-        else {
-            Text(if (result.opt("done") == false) "Answer recorded" else "Section submitted", style = MaterialTheme.typography.headlineSmall)
-            if (result.opt("done") == false) Text("Try ${result.field("try_no")} of ${result.field("question_count")} · Score after the final try")
-            else Text(weeklyScore(result))
-            Button({ model.loadWeekly(practiceId) }, enabled = !model.busy) { Text("Back to sections") }
+        if (result == null) Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+            SceneText(label, style = MaterialTheme.typography.titleSmall)
+            Box(Modifier.weight(1f).fillMaxWidth()) { TrainingPlayer(model, run) { back() } }
+        } else {
+            val more = result.opt("done") == false
+            ResultStage(if (more) "Answer recorded" else "Section submitted",
+                if (more) "Try ${result.field("try_no")} of ${result.field("question_count")}" else weeklyScore(result).substringBefore(" · "),
+                null, emptyList(), false, result,
+                listOf(label, if (more) "Score after the final try" else weeklyScore(result).substringAfter(" · ", "")).filter { it.isNotBlank() }.joinToString(" · ")) {
+                GameButton({ model.loadWeekly(practiceId) }, Modifier.fillMaxWidth(), enabled = !model.busy, big = true, tone = Tone.Sea) { Text("Back to sections") }
+            }
         }
         return
     }
-    Text(if (history == null) "Weekly tests" else "Practice only", style = MaterialTheme.typography.headlineMedium)
+    GameTitleBar(if (history == null) "Weekly tests" else "Practice only", { back() }, !model.busy)
     if (history != null) Text("Practice scores stay separate from official results.")
     val practice = history?.optJSONArray("runs")?.optJSONObject(0)
-    if (model.tests.isEmpty()) Text("No weekly tests assigned yet.")
+    if (model.tests.isEmpty()) GameEmpty("No weekly tests yet", "Your teacher will add one here.")
     model.tests.filter { history == null || it.field("id") == practiceId }.forEach { test ->
         val id = test.getString("id")
         val online = test.field("type") == "online"
         val open = online && if (history == null) test.field("state") == "open"
             else history.optBoolean("can_practise") && practice != null
         val rows = test.optJSONArray(if (online) "sections" else "scores")?.records().orEmpty().sortedBy { it.optInt("position") }
-        OutlinedCard(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                Text(test.field("title"), style = MaterialTheme.typography.titleLarge)
-                Text(test.field("test_date") + " · " + if (history == null) test.field("state") else "Practice")
-                test.field("notes").takeIf { it.isNotBlank() }?.let { Text(it) }
-                if (history != null) {
-                    if (history.optBoolean("can_practise")) Button({ model.loadWeekly(id, true) }, enabled = !model.busy) {
-                        Text(if (practice == null) "Start practice" else "New practice run")
-                    } else Text(history.field("reason").ifBlank { "Practice is unavailable." })
-                }
-                rows.forEach { row ->
-                    val sid = row.field("section_id")
-                    val progress = if (history == null) row else practice?.optJSONArray("sections")?.records()?.find { it.field("section_id") == sid }
-                    val name = listOf("name","category","activity_key","kind").map { row.field(it) }.firstOrNull { it.isNotBlank() }.orEmpty()
-                    HorizontalDivider()
-                    Text(name.replace('_',' ').replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleMedium)
-                    val flash = row.field("kind") == "flash"
-                    if (flash) Text("${progress?.optInt("tries_started") ?: 0} / ${row.optInt("question_count",1)} tries started")
-                    else if (row.optInt("seconds") > 0) Text("${row.optInt("seconds")} seconds")
-                    if (weeklyPlayable(row, progress, open) && sid.isNotBlank()) {
-                        Button({
-                            confirm = JSONObject().put("test_id", id).put("section_id", sid)
-                                .put("action", if (history == null) "start" else "practice_start")
-                                .apply { if (history != null) put("run_id", requireNotNull(practice).getString("run_id")) }
-                        }, enabled = !model.busy) { Text(if (flash) "Start try" else "Start section") }
-                    } else if (progress != null && (!online || progress.field("attempt") == "submitted" || progress.field("status") == "submitted")) {
-                        Text(weeklyScore(progress))
-                        if (progress.optInt("time_seconds") > 0) Text("${progress.optInt("time_seconds")}s used")
-                    } else if (open) Text("Attempt already started")
-                }
-                if (online && history == null && test.field("state") == "closed") {
-                    OutlinedButton({ model.loadWeekly(id) }, enabled = !model.busy) { Text("Practice this test") }
+        GamePanel(spacing = 10.dp) {
+            Text(test.field("title"), style = MaterialTheme.typography.headlineSmall)
+            Text(shortDay(test.field("test_date")) + " · " + if (history == null) test.field("state").replaceFirstChar { it.uppercase() } else "Practice", color = Play.InkSoft)
+            test.field("notes").takeIf { it.isNotBlank() }?.let { Text(it) }
+            if (history != null) {
+                if (history.optBoolean("can_practise")) GameButton({ model.loadWeekly(id, true) }, enabled = !model.busy, tone = Tone.Sea) {
+                    Text(if (practice == null) "Start practice" else "New practice run")
+                } else Text(history.field("reason").ifBlank { "Practice is unavailable." })
+            }
+            rows.forEach { row ->
+                val sid = row.field("section_id")
+                val progress = if (history == null) row else practice?.optJSONArray("sections")?.records()?.find { it.field("section_id") == sid }
+                val name = listOf("name","category","activity_key","kind").map { row.field(it) }.firstOrNull { it.isNotBlank() }.orEmpty()
+                val flash = row.field("kind") == "flash"
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Play.Sand).padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text(name.replace('_',' ').replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleMedium)
+                        if (flash) Text("${progress?.optInt("tries_started") ?: 0} / ${row.optInt("question_count",1)} tries started")
+                        else if (row.optInt("seconds") > 0) Text("${row.optInt("seconds")} seconds")
+                        if (!(weeklyPlayable(row, progress, open) && sid.isNotBlank())) {
+                            if (progress != null && (!online || progress.field("attempt") == "submitted" || progress.field("status") == "submitted")) {
+                                Text(weeklyScore(progress), style = MaterialTheme.typography.titleSmall)
+                                if (progress.optInt("time_seconds") > 0) Text("${progress.optInt("time_seconds")}s used")
+                            } else if (open) Text("Attempt already started")
+                        }
+                    }
+                    if (weeklyPlayable(row, progress, open) && sid.isNotBlank()) GameButton({
+                        confirm = JSONObject().put("test_id", id).put("section_id", sid)
+                            .put("action", if (history == null) "start" else "practice_start")
+                            .apply { if (history != null) put("run_id", requireNotNull(practice).getString("run_id")) }
+                    }, enabled = !model.busy, tone = Tone.Sea) { Text(if (flash) "Start try" else "Start") }
                 }
             }
+            if (online && history == null && test.field("state") == "closed")
+                GameButton({ model.loadWeekly(id) }, enabled = !model.busy, tone = Tone.Sand) { Text("Practise this test") }
         }
     }
     confirm?.let { body ->
-        AlertDialog(onDismissRequest = { confirm = null }, title = { Text("Ready to start?") },
-            text = { Text(if (history == null) "This uses an official attempt. Finish before leaving." else "This is a practice attempt.") },
-            confirmButton = { Button({ confirm = null; model.startWeekly(body) }) { Text("Start now") } },
-            dismissButton = { TextButton({ confirm = null }) { Text("Cancel") } })
+        GameConfirm("Ready to start?", if (history == null) "This uses an official attempt. Finish before leaving." else "This is a practice attempt.",
+            "Start now", "Cancel", { confirm = null; model.startWeekly(body) }, { confirm = null }, !model.busy, Tone.Sea)
     }
 }

@@ -66,7 +66,7 @@ class GameHomeTest {
     @Test fun duelEffectsRespectStoreSwitchAndRecognizedItems() {
         val items = JSONObject("""{"pet":"cat","runner":"rocket","victory":"crown","entrance":"portal","sound_pack":"arcade"}""")
         assertEquals(RaceStyle(), raceStyleFrom(false, items))
-        assertEquals(RaceStyle("🐈","🚀","🌀","👑","arcade"), raceStyleFrom(true, items))
+        assertEquals(RaceStyle("cat","rocket","portal","crown","arcade"), raceStyleFrom(true, items))
         assertEquals(RaceStyle(), raceStyleFrom(true, JSONObject("""{"runner":"cat","sound_pack":"other"}""")))
     }
     @Test fun onlyReadyUnclaimedChestsHaveAPeriodForSubmission() {

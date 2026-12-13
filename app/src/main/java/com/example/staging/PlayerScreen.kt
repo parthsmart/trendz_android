@@ -1,14 +1,24 @@
 package com.example.staging
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 
@@ -30,7 +40,6 @@ internal fun rankText(rank: Int, size: Int, level: String?): String {
 private val boards = linkedMapOf("xp" to "XP", "points" to "Points", "practice_days" to "Practice days",
     "streak" to "Streak", "todo" to "Daily tasks")
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PlayerScreen(model: StagingModel, tab: PlayerTab) {
     if (tab == PlayerTab.Notices) {
@@ -69,36 +78,18 @@ internal fun PlayerScreen(model: StagingModel, tab: PlayerTab) {
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { failed = true }
     }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        TextButton({ model.playerPage(null) }) { Text("← Home") }
-        TextButton({ retry++ }, enabled = data != null || failed) { Text("Refresh") }
-    }
-    SecondaryScrollableTabRow(selectedTabIndex = tab.ordinal, edgePadding = 0.dp) {
-        PlayerTab.entries.takeWhile { it != PlayerTab.Journey }.forEach { page ->
-            Tab(tab == page, { model.playerPage(page) }, text = { Text(page.name) })
-        }
-    }
+    GameTitleBar(when (tab) { PlayerTab.Ranks -> "Leaderboard"; PlayerTab.League -> "My league"; PlayerTab.Badges -> "Badges"; else -> "Me" },
+        refresh = { retry++ }, refreshEnabled = data != null || failed)
+    GameChoices(listOf(PlayerTab.Profile to "Me", PlayerTab.Badges to "Badges", PlayerTab.League to "League", PlayerTab.Ranks to "Ranks"), tab,
+        tone = Tone.Brass) { model.playerPage(it) }
     if (tab == PlayerTab.Ranks) {
-        Text("Level leaderboard", style = MaterialTheme.typography.headlineMedium)
-        var expanded by remember { mutableStateOf(false) }
-        Box {
-            OutlinedButton({ expanded = true }, Modifier.fillMaxWidth()) { Text("${boards[board]}  ▼") }
-            DropdownMenu(expanded, { expanded = false }) {
-                boards.forEach { (key, title) ->
-                    DropdownMenuItem({ Text(title) }, { board = key; period = "week"; expanded = false })
-                }
-            }
-        }
-        if (board != "streak") Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(period == "week", { period = "week" }, { Text("Week") })
-            FilterChip(period == "month", { period = "month" }, { Text(if (board == "xp") "Season" else "Month") })
-            FilterChip(period == "all", { period = "all" }, { Text("All time") })
-        }
+        GamePicker(boards.toList(), board, "Leaderboard") { board = it; period = "week" }
+        if (board != "streak") GameChoices(listOf("week" to "Week", "month" to if (board == "xp") "Season" else "Month", "all" to "All time"), period) { period = it }
     }
     val current = data
     when {
-        failed -> Text("Couldn’t load ${tab.name.lowercase()}. Tap Refresh to try again.")
-        current == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+        failed -> GameEmpty("This page didn’t load", "Tap refresh to try again.")
+        current == null -> GameLoading()
         tab == PlayerTab.Badges -> BadgeWall(current)
         tab == PlayerTab.Profile -> PersonalProfile(current)
         else -> Standings(current, tab == PlayerTab.League, model.dashboard?.level, board)
@@ -109,29 +100,23 @@ internal fun PlayerScreen(model: StagingModel, tab: PlayerTab) {
 private fun Standings(data: JSONObject, league: Boolean, level: String?, board: String) {
     val rows = data.optJSONArray("rows")?.records().orEmpty()
     if (league) {
-        val tier = data.optJSONArray("tiers")?.records()?.find { it.optInt("tier") == data.optInt("tier") }
-        Text(if (tier != null) "${tier.field("icon")} ${tier.field("name")} League" else "My league",
-            style = MaterialTheme.typography.headlineMedium)
-        Text("Weekly XP · Top players move up on Monday.")
-    } else Text("${level.orEmpty()} · Top 10", style = MaterialTheme.typography.titleMedium)
-    if (rows.isEmpty()) Text("No results yet. Complete a round and check back.")
+        val tiers = data.optJSONArray("tiers")?.records().orEmpty().sortedBy { it.optInt("tier") }
+        val tier = tiers.find { it.optInt("tier") == data.optInt("tier") }
+        GamePanel(tone = Tone.Night) {
+            Text(if (tier != null) "${tier.field("name")} League" else "My league", style = MaterialTheme.typography.headlineMedium)
+            Text("Weekly XP. Top players move up on Monday.")
+            if (tiers.size > 1 && tier != null) TierRod(tiers.size, tiers.indexOf(tier))
+        }
+    } else Text(listOf(level.orEmpty(), "Top 10").filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.titleMedium)
+    if (rows.isEmpty()) GameEmpty("No results yet", "Complete a round and check back.")
     rows.forEach { row ->
         val me = row.optBoolean("is_me")
         val rank = row.optInt("rank")
         val value = row.field(if (league) "xp" else "value")
-        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor =
-            if (me) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)) {
-            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(rankText(rank, if (league) rows.size else 0, level), fontWeight = FontWeight.Bold)
-                Column(Modifier.weight(1f)) {
-                    Text(if (me) "You" else row.field("display_name").ifBlank { "Student" }, fontWeight = FontWeight.Bold)
-                    if (league && row.field("zone") == "up") Text("Moving up", style = MaterialTheme.typography.labelSmall)
-                    if (league && me && row.field("zone") == "down") Text("Earn XP to stay", style = MaterialTheme.typography.labelSmall)
-                }
-                Text(if (league || board == "xp") "$value XP" else value, style = MaterialTheme.typography.titleMedium)
-            }
-        }
+        val zone = if (league) row.field("zone") else ""
+        BoardRow(rankText(rank, if (league && row.optBoolean("is_me")) rows.size else 0, level), rank, row.field("display_name").ifBlank { "Student" },
+            if (league || board == "xp") "$value XP" else value, me,
+            if (zone == "up") "Moving up" else if (me && zone == "down") "Earn XP to stay" else "")
     }
 }
 
@@ -139,46 +124,83 @@ private fun Standings(data: JSONObject, league: Boolean, level: String?, board: 
 private fun BadgeWall(data: JSONObject) {
     val badges = data.optJSONArray("badges")?.records().orEmpty().sortedBy { it.field("earned_at").isBlank() }
     val earned = badges.count { it.field("earned_at").isNotBlank() }
-    Text("Achievements", style = MaterialTheme.typography.headlineMedium)
-    Text("$earned of ${badges.size} badges unlocked")
-    if (badges.isNotEmpty()) LinearProgressIndicator(progress = { earned.toFloat() / badges.size }, modifier = Modifier.fillMaxWidth())
-    badges.forEach { badge ->
-        val date = badge.field("earned_at").take(10)
-        OutlinedCard(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text("${if (date.isEmpty()) "🔒" else badge.field("icon")}  ${badge.field("name")}", style = MaterialTheme.typography.titleMedium)
-                Text(badge.field("description"))
-                if (date.isNotEmpty()) Text("Earned $date", color = MaterialTheme.colorScheme.primary)
+    GamePanel(tone = Tone.Brass) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            TrophyArt(Modifier.size(64.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("$earned of ${badges.size} unlocked", style = MaterialTheme.typography.headlineSmall)
+                GameBar(earned.toFloat() / badges.size.coerceAtLeast(1), color = Play.Ink, track = Color(0x4017202C))
             }
+        }
+    }
+    badges.chunked(2).forEach { pair ->
+        Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            pair.forEach { badge ->
+                val date = badge.field("earned_at").take(10)
+                val won = date.isNotEmpty()
+                GamePanel(Modifier.weight(1f).fillMaxHeight(), if (won) Tone.Paper else Tone.Off, padding = PaddingValues(13.dp), spacing = 4.dp) {
+                    if (won) BadgeBead(badge.field("name"), Modifier.size(68.dp, 46.dp)) else LockArt(Modifier.size(46.dp))
+                    Text(badge.field("name"), style = MaterialTheme.typography.titleMedium)
+                    Text(badge.field("description"), style = MaterialTheme.typography.bodySmall)
+                    if (won) Text("Earned ${shortDay(date)}", color = Play.Leaf, style = MaterialTheme.typography.labelMedium)
+                }
+            }
+            if (pair.size == 1) Spacer(Modifier.weight(1f))
         }
     }
 }
 
 @Composable
-private fun PersonalProfile(data: JSONObject) {
-    val profile = data.optJSONObject("profile") ?: return
-    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(profile.field("full_name"), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-            Text(listOf(profile.field("level"), profile.field("student_code")).filter(String::isNotBlank).joinToString(" · "))
-            profile.field("motto").takeIf(String::isNotBlank)?.let { Text(it) }
-            Text("${data.optJSONObject("tier")?.field("name").orEmpty()} · ${data.optInt("season_xp")} season XP")
-        }
+private fun Stat(value: String, label: String, modifier: Modifier, art: @Composable (Modifier) -> Unit) {
+    GamePanel(modifier, padding = PaddingValues(12.dp), spacing = 2.dp) {
+        art(Modifier.size(34.dp))
+        Text(value, style = MaterialTheme.typography.headlineSmall)
+        Text(label, style = MaterialTheme.typography.labelMedium, color = Play.InkSoft)
     }
-    Text("My progress", style = MaterialTheme.typography.titleLarge)
-    Text("${data.optInt("week_xp")} XP this week · ${data.optInt("lifetime_xp", data.optInt("total_xp"))} lifetime XP")
-    Text("${data.optInt("rounds_total")} rounds played")
-    data.optJSONObject("streak")?.let { Text("${it.optInt("current")} day streak · Best ${it.optInt("best")} days") }
-    Text("Personal bests", style = MaterialTheme.typography.titleLarge)
-    val bests = data.optJSONArray("bests")?.records().orEmpty()
-    if (bests.isEmpty()) Text("Your first personal best will appear here.")
-    bests.forEach { item ->
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+}
+
+@Composable
+private fun PersonalProfile(data: JSONObject) {
+    val profile = data.optJSONObject("profile")
+    if (profile == null) {
+        GameEmpty("Your profile isn’t ready yet", "Tap refresh to try again.")
+        return
+    }
+    GamePanel(tone = Tone.Night, padding = PaddingValues(18.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            PlayerFace(profile.field("full_name"), 68.dp)
             Column(Modifier.weight(1f)) {
-                Text(item.field("label"), style = MaterialTheme.typography.titleMedium)
-                Text(item.field("day"), style = MaterialTheme.typography.bodySmall)
+                Text(profile.field("full_name"), style = MaterialTheme.typography.headlineMedium)
+                Text(listOf(profile.field("level"), profile.field("student_code")).filter(String::isNotBlank).joinToString(" · "))
             }
-            Text(item.field("score"), fontWeight = FontWeight.Bold)
+        }
+        profile.field("motto").takeIf(String::isNotBlank)?.let { Text(it, style = MaterialTheme.typography.titleMedium) }
+        Text(listOf(data.optJSONObject("tier")?.field("name").orEmpty(), "${data.optInt("season_xp")} season XP").filter(String::isNotBlank).joinToString(" · "))
+    }
+    val streak = data.optJSONObject("streak")
+    Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Stat("${data.optInt("week_xp")}", "XP this week", Modifier.weight(1f).fillMaxHeight()) { BoltArt(it) }
+        Stat("${data.optInt("lifetime_xp", data.optInt("total_xp"))}", "Lifetime XP", Modifier.weight(1f).fillMaxHeight()) { StarArt(it) }
+    }
+    Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Stat("${data.optInt("rounds_total")}", "Rounds played", Modifier.weight(1f).fillMaxHeight()) { TabArt(GameTab.Arena, it) }
+        if (streak != null) Stat("${streak.optInt("current")} days", "Streak, best ${streak.optInt("best")}", Modifier.weight(1f).fillMaxHeight()) {
+            FlameArt(it, streak.optInt("current") > 0)
+        } else Spacer(Modifier.weight(1f))
+    }
+    GameHeading("Personal bests")
+    val bests = data.optJSONArray("bests")?.records().orEmpty()
+    if (bests.isEmpty()) GameEmpty("No personal best yet", "Play a round and your first one will appear here.")
+    bests.forEach { item ->
+        GamePanel(padding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TrophyArt(Modifier.size(34.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(item.field("label"), style = MaterialTheme.typography.titleMedium)
+                    Text(shortDay(item.field("day")), style = MaterialTheme.typography.bodySmall, color = Play.InkSoft)
+                }
+                Text(item.field("score"), style = MaterialTheme.typography.titleLarge)
+            }
         }
     }
 }

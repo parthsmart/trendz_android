@@ -175,7 +175,7 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
     internal fun startJourney(kind: String) = task {
         if (expedition != null) return@task
         val body = JSONObject().put("action", "journey_start").put("kind", kind)
-        expedition = JourneyRun(withContext(Dispatchers.IO) { service.journeyRound(body) })
+        expedition = JourneyRun(withContext(Dispatchers.IO) { service.journeyRound(body) }.put("kind", kind))
     }
 
     internal fun finishJourney(run: JourneyRun) = task {
@@ -238,6 +238,18 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
             GameTab.Rewards -> openRewards()
             GameTab.Me -> playerPage(PlayerTab.Profile)
         }
+    }
+
+    /** Jumps to a page from the top bar, leaving whichever tab was open. */
+    internal fun openPage(tab: PlayerTab) {
+        if (busy) return
+        showInbox = false
+        mainHomework = null
+        arena = null
+        training = null
+        mainMenu = null
+        island = null
+        playerPage(tab)
     }
 
     internal fun playerPage(tab: PlayerTab?) {

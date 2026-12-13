@@ -11,7 +11,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.delay
@@ -20,40 +19,36 @@ import org.json.JSONObject
 internal data class RaceStyle(val pet: String = "", val runner: String = "", val entrance: String = "",
     val victory: String = "", val sound: String = "")
 
-private val icons = mapOf(
-    "pet" to mapOf("hamster" to "🐹", "turtle" to "🐢", "cat" to "🐈", "pup" to "🐶",
-        "penguin" to "🐧", "phoenix" to "🔥", "beetle" to "🪲"),
-    "runner" to mapOf("bead" to "🟠", "plane" to "✈️", "rocket" to "🚀", "racecar" to "🏎️",
-        "comet" to "☄️", "lightning" to "⚡", "flame" to "🔥"),
-    "entrance" to mapOf("spark" to "✨", "whoosh" to "💨", "portal" to "🌀", "thunder" to "🌩️"),
-    "victory" to mapOf("confetti" to "🎉", "fireworks" to "🎆", "beads" to "🧮",
-        "trophy" to "🏆", "crown" to "👑", "spotlight" to "🌟")
+/** The items this version can show, by store slot. Anything newer is left out until the app knows it. */
+private val known = mapOf(
+    "pet" to setOf("hamster", "turtle", "cat", "pup", "penguin", "phoenix", "beetle"),
+    "runner" to setOf("bead", "plane", "rocket", "racecar", "comet", "lightning", "flame"),
+    "entrance" to setOf("spark", "whoosh", "portal", "thunder"),
+    "victory" to setOf("confetti", "fireworks", "beads", "trophy", "crown", "spotlight")
 )
 private val packs = mapOf("classic" to 1, "chime" to 3, "arcade" to 5, "marimba" to 7, "star" to 9)
 
 internal fun raceStyleFrom(enabled: Boolean, extras: JSONObject?): RaceStyle {
     if (!enabled || extras == null) return RaceStyle()
-    fun icon(slot: String) = icons[slot]?.get(extras.field(slot)).orEmpty()
-    return RaceStyle(icon("pet"), icon("runner"), icon("entrance"), icon("victory"),
+    fun item(slot: String) = extras.field(slot).takeIf { it in known.getValue(slot) }.orEmpty()
+    return RaceStyle(item("pet"), item("runner"), item("entrance"), item("victory"),
         extras.field("sound_pack").takeIf { it in packs }.orEmpty())
 }
 
 @Composable
 internal fun RunnerTrack(progress: Float, runner: String, color: Color) {
-    BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
-        LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().height(7.dp),
-            color = color, trackColor = color.copy(alpha = .18f))
-        if (runner.isNotEmpty()) Text(runner, Modifier.offset(x = (maxWidth - 26.dp).coerceAtLeast(0.dp) * progress.coerceIn(0f, 1f)),
-            fontSize = 19.sp)
+    BoxWithConstraints(Modifier.fillMaxWidth().height(24.dp), contentAlignment = Alignment.CenterStart) {
+        GameBar(progress, color = color, track = color.copy(alpha = .22f), height = 12.dp, animate = false)
+        itemIcon(runner)?.let { Icon(it, null, Modifier.offset(x = (maxWidth - 26.dp).coerceAtLeast(0.dp) * progress.coerceIn(0f, 1f)).size(24.dp)) }
     }
 }
 
 @Composable
-internal fun EffectIcon(icon: String) {
-    if (icon.isEmpty()) return
+internal fun EffectIcon(key: String) {
+    val icon = itemIcon(key) ?: return
     val pop = remember(icon) { Animatable(0f) }
     LaunchedEffect(icon) { pop.animateTo(1f, spring(dampingRatio = .38f, stiffness = 100f)) }
-    Text(icon, fontSize = 32.sp, modifier = Modifier.graphicsLayer {
+    Icon(icon, null, Modifier.size(60.dp).graphicsLayer {
         scaleX = pop.value
         scaleY = pop.value
         rotationZ = (1 - pop.value) * -55
@@ -112,14 +107,17 @@ internal fun RacePreview(item: JSONObject, close: () -> Unit) {
                     Text(if (slot == "victory") "You won" else "Get ready", Modifier.weight(1f))
                     EffectIcon(style.entrance + style.victory)
                 }
-                Text(style.pet + " You")
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    itemIcon(style.pet)?.let { Icon(it, null, Modifier.size(24.dp)) }
+                    Text("You")
+                }
                 RunnerTrack(progress.value, style.runner, MaterialTheme.colorScheme.primary)
                 if (style.sound.isNotEmpty()) {
-                    Text("🔊 Victory sound")
+                    Text("Playing the victory sound")
                     Cue(style.sound, "preview", true)
                 }
             }
         }
-    }, confirmButton = { TextButton(close) { Text("Done") } },
-        dismissButton = { TextButton({ replay++ }) { Text("Replay") } })
+    }, confirmButton = { GameButton(close, tone = Tone.Leaf) { Text("Done") } },
+        dismissButton = { GameButton({ replay++ }, tone = Tone.Sand) { Text("Replay") } })
 }

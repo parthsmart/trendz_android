@@ -50,7 +50,7 @@ class GameFeelTest {
     }
 
     @Test fun comboLabels() {
-        assertEquals("🔥 ×3", comboLabel(3))
-        assertEquals("🔥 ×10  ON FIRE", comboLabel(10))
+        assertEquals("×3", comboLabel(3))
+        assertEquals("×10 on fire", comboLabel(10))
     }
 }
