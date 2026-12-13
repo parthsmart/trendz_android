@@ -281,7 +281,7 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
     fun playerData(tab: PlayerTab, board: String, period: String): JSONObject {
         val rpc = "$project/rest/v1/rpc/"
         return when (tab) {
-            PlayerTab.Ranks -> if (board == "weekly_test") JSONObject().put("rows", JSONArray(authorized(rpc + "weekly_test_leaderboard",
+            PlayerTab.Ranks -> if (board == "weekly_test") JSONObject().put("rows", JSONArray(weeklyBoard(rpc + "weekly_test_leaderboard",
                 JSONObject().put("p_test", JSONObject.NULL).put("p_period", period).put("p_level", JSONObject.NULL)
                     .put("p_limit", 10).put("p_scope", "level"))).records().map { it.put("value", it.opt("points")) }.let(::JSONArray))
             else JSONObject().put("rows", JSONArray(authorized(rpc + "leaderboard",
@@ -290,7 +290,8 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
             PlayerTab.League -> JSONObject(authorized(rpc + "league_board", JSONObject()))
             else -> JSONObject(authorized(rpc + "my_profile", JSONObject().put("p_student", studentId)))
                 .also { require(it.getJSONObject("profile").getString("id") == studentId) }
-                .put("fees_on", featureAllowed("fees"))
+                .put("fees_on", featureAllowed("fees") && feesConfigured())
+                .put("my_avatar", myAvatar() ?: JSONObject.NULL)
                 .put("progress_on", featureAllowed("progress"))
                 .put("skills_on", featureAllowed("weak_spot_drills"))
         }
@@ -303,8 +304,22 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
         val profile = rows.optJSONObject(0) ?: error("Your account details didn’t load. Try again.")
         require(profile.getString("id") == studentId)
         val access = runCatching { practiceAccess() }.getOrNull()
-        return JSONObject().put("profile", profile).put("access", access ?: JSONObject.NULL)
+        return JSONObject().put("profile", profile).put("access", access ?: JSONObject.NULL).put("my_avatar", myAvatar() ?: JSONObject.NULL)
     }
+
+    private fun weeklyBoard(url: String, body: JSONObject): String = try { authorized(url, body) } catch (e: ApiError) {
+        throw IOException(if (e.status == 404) "Weekly test rankings aren’t ready on this server yet." else "Weekly test rankings didn’t load. Try again.")
+    }
+
+    /** The cartoon look this student wears, when they chose one in the shop over a photo. */
+    fun myAvatar(): String? = runCatching {
+        val style = JSONObject(authorized("$project/rest/v1/rpc/avatar_store_state", JSONObject().put("p_student", studentId)))
+            .optJSONObject("style") ?: return@runCatching null
+        style.field("token").takeIf { style.field("mode") == "avatar" && isLookToken(it) }
+    }.getOrNull()
+
+    /** True once the centre has a UPI payee set up (and the fee functions exist on this server). */
+    private fun feesConfigured(): Boolean = runCatching { loadFees().getJSONObject("settings").opt("configured") == true }.getOrDefault(false)
 
     /** Fee settings for payers and this student's own payment claims. */
     fun fees(): JSONObject = try { loadFees() } catch (e: IOException) {

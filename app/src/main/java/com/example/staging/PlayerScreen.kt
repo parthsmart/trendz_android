@@ -190,7 +190,7 @@ private fun PersonalProfile(data: JSONObject) {
     }
     GamePanel(tone = Tone.Night, padding = PaddingValues(18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            PlayerFace(profile.field("full_name"), 68.dp, avatar = profile.field("avatar_path").ifBlank { null })
+            PlayerFace(profile.field("full_name"), 68.dp, avatar = data.field("my_avatar").ifBlank { profile.field("avatar_path") }.ifBlank { null })
             Column(Modifier.weight(1f)) {
                 Text(profile.field("full_name"), style = MaterialTheme.typography.headlineMedium)
                 Text(listOf(profile.field("level"), profile.field("student_code")).filter(String::isNotBlank).joinToString(" · "))

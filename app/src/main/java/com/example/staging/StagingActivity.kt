@@ -73,7 +73,7 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try { requests.withLock { block() } }
             catch (e: CancellationException) { throw e }
-            catch (e: Exception) { error = e.message ?: "Could not reach Trendz. Check your internet and try again." }
+            catch (e: Exception) { error = friendlyError(e) }
             finally { busy = false }
         }
     }

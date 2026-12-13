@@ -127,3 +127,13 @@ class SiteGamesTest {
         assertEquals(listOf(SiteGame.Simple), siteGames(access(noDigits), true))
     }
 }
+
+class FriendlyErrorTest {
+    @Test fun hidesJargon() {
+        assertEquals(OFFLINE_MESSAGE, friendlyError(java.net.SocketTimeoutException("timeout")))
+        assertEquals(OFFLINE_MESSAGE, friendlyError(java.io.IOException("Failed to connect to /127.0.0.1:3107")))
+        assertEquals(OFFLINE_MESSAGE, friendlyError(java.io.IOException("Request failed (HTTP 500)")))
+        assertEquals(OFFLINE_MESSAGE, friendlyError(java.io.IOException("Could not find the function public.fee_public_settings")))
+        assertEquals("You already have a duel open.", friendlyError(IllegalStateException("You already have a duel open.")))
+    }
+}

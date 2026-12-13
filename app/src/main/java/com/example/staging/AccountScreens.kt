@@ -219,7 +219,7 @@ private fun <T> Loaded(title: String, model: StagingModel, load: suspend () -> T
     var failed by remember(retry) { mutableStateOf("") }
     LaunchedEffect(retry) {
         try { data = load() } catch (e: CancellationException) { throw e }
-        catch (e: Exception) { failed = e.message.orEmpty().ifBlank { "Check your internet and try again." } }
+        catch (e: Exception) { failed = friendlyError(e) }
     }
     GameTitleBar(title, { model.playerPage(PlayerTab.Profile) }, !model.busy, refresh = { retry++ }, refreshEnabled = data != null || failed.isNotEmpty())
     val current = data
@@ -242,7 +242,7 @@ internal fun AccountScreen(model: StagingModel) = Loaded("Account", model, model
     val active = p.opt("active") != false
     GamePanel(tone = Tone.Night, padding = PaddingValues(18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            PlayerFace(name, 64.dp)
+            PlayerFace(name, 64.dp, avatar = data.field("my_avatar").ifBlank { null })
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(name, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 Text(listOf(p.field("level"), p.field("student_code")).filter(String::isNotBlank).joinToString(" · "))
