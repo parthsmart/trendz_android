@@ -325,7 +325,10 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
 
     fun openArena() = task {
         val access = withContext(Dispatchers.IO) { service.practiceAccess() }
-        arenaSite = withContext(Dispatchers.IO) { siteGames(access, service.featureAllowed("oral_rounds")) }
+        arenaSite = withContext(Dispatchers.IO) {
+            siteGames(access, service.featureAllowed("oral_rounds"),
+                listOf("battle_royale", "tournaments", "ghost_race").any(service::featureAllowed), service.featureAllowed("leagues"))
+        }
         arena = practiceModes(access)
     }
 
