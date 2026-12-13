@@ -170,6 +170,7 @@ internal fun StoreScreen(model: StagingModel) {
         } == true else look.field(slot) == value
         GamePanel(tone = if (inventory && slot in shelves && worn) Tone.Gold else Tone.Paper, padding = PaddingValues(13.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (slot in shelves) LookThumb(tryOn(look, key).toString())
                 Column(Modifier.weight(1f)) {
                     Text(item.field("name"), style = MaterialTheme.typography.titleLarge)
                     if (!inventory) {
@@ -215,5 +216,15 @@ internal fun StoreScreen(model: StagingModel) {
             },
             confirmButton = { if (open && coins >= price) GameButton({ fitting = null; request("buy", item.getString("key")) }, enabled = !busy, tone = Tone.Gold) { Text("Buy for $price") } },
             dismissButton = { GameButton({ fitting = null }, tone = Tone.Sand) { Text("Close") } })
+    }
+}
+
+/** The student's own look wearing this item, small, so the shelf shows what each thing is before Try on. */
+@Composable
+private fun LookThumb(look: String) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val picture by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, look) { value = AvatarArt.look(context, look) }
+    Box(Modifier.size(64.dp).clip(RoundedCornerShape(14.dp)).background(Play.Sand), contentAlignment = Alignment.Center) {
+        picture?.let { androidx.compose.foundation.Image(it, null, Modifier.fillMaxSize()) }
     }
 }

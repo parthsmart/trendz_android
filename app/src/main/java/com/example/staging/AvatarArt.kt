@@ -26,7 +26,7 @@ internal fun isLookToken(value: String?): Boolean =
  * drawn once in one hidden WebView and kept in memory, so lists of players stay light.
  */
 internal object AvatarArt {
-    private val cache = LruCache<String, ImageBitmap>(80)
+    private val cache = LruCache<String, ImageBitmap>(120)
     private val lock = Mutex()
     private var view: WebView? = null
     private var pending: CompletableDeferred<String?>? = null
@@ -53,8 +53,10 @@ internal object AvatarArt {
             val art = context.assets.open("avatarArt.js").bufferedReader().use { it.readText() }
             val html = "<html><body><script>$art\n" + """
                 function drawToken(token, size) {
+                  try { drawLook(parseLookToken(token), size); } catch (e) { AvatarOut.done(null); }
+                }
+                function drawLook(look, size) {
                   try {
-                    var look = parseLookToken(token);
                     if (!look) { AvatarOut.done(null); return; }
                     var img = new Image();
                     img.onload = function () {
@@ -63,7 +65,7 @@ internal object AvatarArt {
                       AvatarOut.done(c.toDataURL('image/png'));
                     };
                     img.onerror = function () { AvatarOut.done(null); };
-                    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(avatarSvg(look));
+                    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(avatarSvg(normalizeLook(look)));
                   } catch (e) { AvatarOut.done(null); }
                 }
             </script></body></html>"""
@@ -77,6 +79,16 @@ internal object AvatarArt {
     /** The picture for [token], or null when it can't be drawn (the caller shows the initial instead). */
     suspend fun picture(context: Context, token: String): ImageBitmap? {
         if (!isLookToken(token)) return null
+        return draw(context, token, "drawToken(${org.json.JSONObject.quote(token)}, 160)")
+    }
+
+    /** A shop look (JSON from the store) drawn the same way, for item thumbnails. */
+    suspend fun look(context: Context, look: String): ImageBitmap? {
+        val json = runCatching { org.json.JSONObject(look).toString() }.getOrNull() ?: return null
+        return draw(context, "json:$json", "drawLook($json, 160)")
+    }
+
+    private suspend fun draw(context: Context, token: String, script: String): ImageBitmap? {
         cache.get(token)?.let { return it }
         return lock.withLock {
             cache.get(token)?.let { return@withLock it }
@@ -84,7 +96,7 @@ internal object AvatarArt {
                 val web = renderer(context)
                 val result = CompletableDeferred<String?>()
                 pending = result
-                web.evaluateJavascript("drawToken(${org.json.JSONObject.quote(token)}, 240)", null)
+                web.evaluateJavascript(script, null)
                 val data = withTimeoutOrNull(4000) { result.await() }
                 pending = null
                 data
