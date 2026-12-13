@@ -88,11 +88,12 @@ internal fun PlayerScreen(model: StagingModel, tab: PlayerTab) {
     var retry by remember { mutableIntStateOf(0) }
     var data by remember(tab, board, period, retry) { mutableStateOf<JSONObject?>(null) }
     var failed by remember(tab, board, period, retry) { mutableStateOf(false) }
+    var why by remember(tab, board, period, retry) { mutableStateOf("") }
     LaunchedEffect(tab, board, period, retry) {
         try {
             data = model.playerData(tab, board, period)
         } catch (e: CancellationException) { throw e }
-        catch (_: Exception) { failed = true }
+        catch (e: Exception) { why = friendlyError(e); failed = true }
     }
     GameTitleBar(when (tab) { PlayerTab.Ranks -> "Leaderboard"; PlayerTab.League -> "My league"; PlayerTab.Badges -> "Badges"; else -> "Me" },
         refresh = { retry++ }, refreshEnabled = data != null || failed)
@@ -104,7 +105,7 @@ internal fun PlayerScreen(model: StagingModel, tab: PlayerTab) {
     }
     val current = data
     when {
-        failed -> GameEmpty("This page didn’t load", "Tap refresh to try again.")
+        failed -> GameEmpty("This page didn’t load", if (why == OFFLINE_MESSAGE || why.isBlank()) "Tap refresh to try again." else why)
         current == null -> GameLoading()
         tab == PlayerTab.Badges -> BadgeWall(current, model)
         tab == PlayerTab.Profile -> {

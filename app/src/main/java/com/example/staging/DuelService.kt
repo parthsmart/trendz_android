@@ -84,11 +84,15 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
         return mappedLoginEmail(mapped) ?: fallback
     }
 
+    private val renewLock = Any()
+
     private fun authorized(url: String, body: JSONObject?): String {
         fun send() = request(url, body, mapOf("Authorization" to "Bearer $token", "apikey" to publicKey))
+        val used = token
         return try { send() } catch (e: ApiError) {
             if (e.status != 401) throw e
-            authenticate("refresh_token", JSONObject().put("refresh_token", refresh))
+            // Reads run side by side: only the first one to see an expired token renews it, the rest reuse the new one.
+            synchronized(renewLock) { if (token == used) authenticate("refresh_token", JSONObject().put("refresh_token", refresh)) }
             send()
         }
     }
@@ -344,6 +348,7 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
         return Totals(xp.optInt("lifetime_xp", xp.optInt("total_xp")), shop("load", "").getJSONObject("coins").getInt("balance"))
     }
 
+    /** Everything the home screen shows. The ~20 reads are independent, so they run side by side. */
     fun studentHome(): StudentHome {
         val student = JSONObject().put("p_student", studentId)
         fun read(name: String, args: JSONObject = JSONObject()): String? = try {
@@ -351,29 +356,50 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
         } catch (_: IOException) {
             null
         }
-        val level = read("social_home")?.let { JSONObject(it).field("level") }
-        raceStyle = read("my_store_extras")?.let {
-            val data = JSONObject(it)
-            raceStyleFrom(data.optBoolean("enabled"), data.optJSONObject("extras"))
-        } ?: RaceStyle()
-        val streak = read("streak_for", student)?.let {
-            if (it.trimStart().startsWith("[")) JSONArray(it).optJSONObject(0) else JSONObject(it)
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(8)
+        try {
+            fun <T> later(block: () -> T): java.util.concurrent.Future<T> = pool.submit(java.util.concurrent.Callable { block() })
+            val social = later { read("social_home") }
+            val extras = later { read("my_store_extras") }
+            val streakRaw = later { read("streak_for", student) }
+            val xp = later { read("my_xp_summary", student) }
+            val arena = later { read("arena_summary") }
+            val todo = later { read("todo_for", student) }
+            val rushOn = later { featureAllowed("rush_mode") }
+            val rush = later { read("my_rush_bests") }
+            val abacusOn = later { featureAllowed("virtual_abacus") }
+            val challengeOn = later { featureAllowed("dash_daily_challenge") }
+            val challenge = later { runCatching { JSONObject(authorized("$api/api/drill", JSONObject().put("action", "challenge_info"))) }.getOrNull() }
+            val board = later { read("daily_challenge_board") }
+            val starsOn = later { featureAllowed("dash_stars") }
+            val stars = later { read("star_of_month") }
+            val level = social.get()?.let { runCatching { JSONObject(it).field("level") }.getOrNull() }
+            val homework = later { try { homework(level) } catch (_: IOException) { null } }
+            raceStyle = extras.get()?.let {
+                val data = JSONObject(it)
+                raceStyleFrom(data.optBoolean("enabled"), data.optJSONObject("extras"))
+            } ?: RaceStyle()
+            val streak = streakRaw.get()?.let {
+                if (it.trimStart().startsWith("[")) JSONArray(it).optJSONObject(0) else JSONObject(it)
+            }
+            return StudentHome(
+                xp.get()?.let { JSONObject(it) },
+                arena.get()?.let { JSONObject(it).optJSONObject("league") },
+                todo.get()?.let { JSONArray(it) },
+                if (rushOn.get()) rush.get()?.let { JSONArray(it) } else null,
+                level, streak, homework.get(),
+                abacus = abacusOn.get(),
+                challenge = if (challengeOn.get()) challenge.get() else null,
+                challengeBoard = board.get()?.let { runCatching { JSONArray(it) }.getOrNull() },
+                stars = if (starsOn.get()) stars.get()?.let { runCatching { JSONObject(it) }.getOrNull() }
+                    ?.takeIf { (it.optJSONObject("month")?.optJSONArray("winners")?.length() ?: 0) +
+                        (it.optJSONObject("week")?.optJSONArray("winners")?.length() ?: 0) > 0 } else null
+            )
+        } catch (e: java.util.concurrent.ExecutionException) {
+            throw e.cause ?: e
+        } finally {
+            pool.shutdown()
         }
-        return StudentHome(
-            read("my_xp_summary", student)?.let { JSONObject(it) },
-            read("arena_summary")?.let { JSONObject(it).optJSONObject("league") },
-            read("todo_for", student)?.let { JSONArray(it) },
-            if (featureAllowed("rush_mode")) read("my_rush_bests")?.let { JSONArray(it) } else null,
-            level, streak, try { homework(level) } catch (_: IOException) { null },
-            abacus = featureAllowed("virtual_abacus"),
-            challenge = if (featureAllowed("dash_daily_challenge")) runCatching {
-                JSONObject(authorized("$api/api/drill", JSONObject().put("action", "challenge_info")))
-            }.getOrNull() else null,
-            challengeBoard = read("daily_challenge_board")?.let { runCatching { JSONArray(it) }.getOrNull() },
-            stars = if (featureAllowed("dash_stars")) read("star_of_month")?.let { runCatching { JSONObject(it) }.getOrNull() }
-                ?.takeIf { (it.optJSONObject("month")?.optJSONArray("winners")?.length() ?: 0) +
-                    (it.optJSONObject("week")?.optJSONArray("winners")?.length() ?: 0) > 0 } else null
-        )
     }
 
     /** Owner's feature switches; if the check can't run, the feature stays on (same as the website). */

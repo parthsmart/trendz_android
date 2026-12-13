@@ -61,7 +61,7 @@ internal class LiveRace(private val service: DuelService, private val requests: 
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            rematchNotice = e.message ?: "Could not request a rematch. Try again."
+            rematchNotice = friendlyError(e)
         } finally {
             asking = false
         }
@@ -119,7 +119,7 @@ internal class LiveRace(private val service: DuelService, private val requests: 
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                notice = e.message ?: "Could not connect to the race."
+                notice = friendlyError(e)
                 if (id == null) return
                 delay(2500)
                 continue

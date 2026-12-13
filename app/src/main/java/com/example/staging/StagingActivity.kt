@@ -16,6 +16,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.first
@@ -391,7 +392,7 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
             catch (e: Exception) {
                 run.hidden = true
                 run.failed = action
-                error = e.message ?: "Could not sync the round."
+                error = friendlyError(e)
             } finally {
                 run.sending = false
                 if (mainRun === run && run.running && run.hidden && run.failed == null) updateMain("pause")
@@ -651,12 +652,15 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
 
     internal suspend fun refreshDashboard() {
         val account = service
-        requests.withLock {
-            if (account !== service || !watchDuels || social != null || showInbox) return
-            val updated = withContext(Dispatchers.IO) { account.studentHome() }
-            showDashboard(updated)
-            syncNotices()
-        }
+        // Runs in the model's own scope: leaving the Play tab mid-load no longer throws the results away.
+        viewModelScope.async {
+            requests.withLock {
+                if (account !== service || !watchDuels || social != null || showInbox) return@withLock
+                val updated = withContext(Dispatchers.IO) { account.studentHome() }
+                if (account === service) showDashboard(updated)
+                syncNotices()
+            }
+        }.await()
     }
     var lobby by mutableStateOf<JSONObject?>(null)
         private set
