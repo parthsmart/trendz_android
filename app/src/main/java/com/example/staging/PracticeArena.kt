@@ -147,6 +147,8 @@ internal fun PracticeRoom(mode: PracticeMode, session: JSONObject, exit: () -> U
                     settings.allowContentAccess = false
                     settings.cacheMode = WebSettings.LOAD_NO_CACHE
                     webViewClient = object : WebViewClient() {
+                        override fun onPageCommitVisible(view: WebView, url: String?) { view.evaluateJavascript(EMBED_STYLE, null) }
+                        override fun onPageFinished(view: WebView, url: String?) { view.evaluateJavascript(EMBED_STYLE, null) }
                         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                             if (permittedPracticePage(request.url, mode)) return false
                             if (request.isForMainFrame) {

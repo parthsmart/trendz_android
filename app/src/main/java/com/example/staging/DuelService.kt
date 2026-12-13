@@ -304,7 +304,12 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
     }
 
     /** Fee settings for payers and this student's own payment claims. */
-    fun fees(): JSONObject {
+    fun fees(): JSONObject = try { loadFees() } catch (e: IOException) {
+        // A missing fee function (an older server) or any other failure: say it plainly, never show the database text.
+        throw IOException(if (e is ApiError && e.status == 404) "Fees aren’t set up for your centre yet." else "Your fees didn’t load. Check your internet and try again.")
+    }
+
+    private fun loadFees(): JSONObject {
         val rpc = "$project/rest/v1/rpc/"
         val raw = authorized(rpc + "fee_public_settings", JSONObject()).trim()
         val settings = if (raw.startsWith("[")) JSONArray(raw).optJSONObject(0) else JSONObject(raw)

@@ -17,6 +17,15 @@ internal class SiteVisit(val title: String, val path: String, val session: JSONO
     val speaks: Boolean get() = path.startsWith("/pages/oral-rounds.html")
 }
 
+/** Hides the website's own top bar, tab bar and menus: the app already has its own. Safe to run more than once. */
+internal const val EMBED_STYLE = """(function(){
+  var root = document.head || document.documentElement; if (!root || document.getElementById('trendz-in-app')) return;
+  var s = document.createElement('style'); s.id = 'trendz-in-app';
+  s.textContent = '.app-header,.app-mbar,.app-mtabs,.app-rail,.msheet,.msheet-backdrop,.nav-zone{display:none!important}' +
+    'body .main-content,body.has-app-rail .main-content{padding-top:12px!important;padding-bottom:16px!important;padding-left:0!important}';
+  root.appendChild(s);
+})();"""
+
 /** speechSynthesis for the page, backed by [TtsBridge]. Only what Calling Rounds uses. */
 internal const val SPEECH_SHIM = """(function(){
   if (window.__trendzTts || !window.AndroidTts) return; window.__trendzTts = true;
@@ -102,9 +111,14 @@ internal fun SiteRoom(visit: SiteVisit, exit: () -> Unit) {
                         webViewClient = object : WebViewClient() {
                             override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
                                 if (voice != null) view.evaluateJavascript(SPEECH_SHIM, null)
+                                view.evaluateJavascript(EMBED_STYLE, null)
                             }
                             override fun onPageFinished(view: WebView, url: String?) {
                                 if (voice != null) view.evaluateJavascript(SPEECH_SHIM, null)
+                                view.evaluateJavascript(EMBED_STYLE, null)
+                            }
+                            override fun onPageCommitVisible(view: WebView, url: String?) {
+                                view.evaluateJavascript(EMBED_STYLE, null)
                             }
                             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                                 if (!request.isForMainFrame || permittedSitePage(request.url, visit.path)) return false
