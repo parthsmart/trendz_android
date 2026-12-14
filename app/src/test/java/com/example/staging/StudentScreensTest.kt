@@ -575,6 +575,13 @@ class StudentScreensTest {
         assertEquals(2, sent("set_my_avatar").size + sent("clear_avatar").size)
     }
 
+    @Test fun choosingAPhotoReplacesTheShopAvatar() {
+        on("photos", "{}"); on("set_my_avatar", "{}"); on("avatar_save", """{"ok":true}""")
+        open(); settle()
+        kotlinx.coroutines.runBlocking { model.call { uploadPhoto(byteArrayOf(1), lookShowing = true) } }
+        assertEquals("photo", sent("avatar_save").single().getString("p_mode"))
+    }
+
     @Test fun parentNoteInHindi() {
         val data = JSONObject("""{"profile":{"full_name":"Riya Sen"},"week":{"rounds":6,"practice_days":3,"total":40,"correct":30},"streak":{"current":4}}""")
         val note = parentSummaryHindi(data)

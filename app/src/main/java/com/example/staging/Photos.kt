@@ -115,7 +115,8 @@ internal fun PhotoControls(model: StagingModel, data: JSONObject, saved: () -> U
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) change {
             val jpeg = withContext(Dispatchers.IO) { shrinkPhoto(context, uri) }
-            model.call { uploadPhoto(jpeg) }
+            val lookShowing = isLookToken(data.field("my_avatar"))
+            model.call { uploadPhoto(jpeg, lookShowing) }
         }
     }
     GameButton({ pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
@@ -126,7 +127,7 @@ internal fun PhotoControls(model: StagingModel, data: JSONObject, saved: () -> U
     if (has) {
         if (isLookToken(data.field("my_avatar"))) GameLink("Your shop avatar is showing. Show my photo instead",
             { change { model.call { shop("photo", "") } } }, enabled = !saving && !model.busy)
-        GameLink("Remove my photo", { removing = true }, enabled = !saving && !model.busy, color = Play.InkSoft)
+        GameLink("Remove my photo", { removing = true }, enabled = !saving && !model.busy, color = Play.Quiet)
     }
     if (removing) GameConfirm("Remove your profile photo?", "Your initial or shop avatar shows instead.", "Remove", "Keep",
         { removing = false; change { model.call { removePhoto() } } }, { removing = false }, yesTone = Tone.Bead)

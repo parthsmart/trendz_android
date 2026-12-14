@@ -90,7 +90,8 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
     }
 
     /** Same steps as the website: upload under the student's own folder, point the profile at it, drop the old one. */
-    fun uploadPhoto(jpeg: ByteArray) {
+    /** [lookShowing]: a shop avatar is on top, so choosing a photo also switches to it. */
+    fun uploadPhoto(jpeg: ByteArray, lookShowing: Boolean = false) {
         val name = java.security.SecureRandom().let { random -> ByteArray(9).also(random::nextBytes) }
             .joinToString("") { "%02x".format(it) }
         val path = "$studentId/$name.jpg"
@@ -103,6 +104,7 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
         }
         val old = reply.field("old_path")
         if (old != path) forgetPhoto(old)
+        if (lookShowing) shop("photo", "")
     }
 
     fun removePhoto() {

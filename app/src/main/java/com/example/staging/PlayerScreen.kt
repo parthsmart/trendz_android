@@ -137,7 +137,7 @@ internal fun PlayerScreen(model: StagingModel, tab: PlayerTab) {
         current == null -> GameLoading()
         tab == PlayerTab.Badges -> BadgeWall(current)
         tab == PlayerTab.Profile -> {
-            PersonalProfile(current)
+            PersonalProfile(current) { PhotoControls(model, current) { retry++ } }
             ProfileExtras(model, current) { retry++ }
             MoreForMe(model, current)
         }
@@ -213,7 +213,7 @@ private fun Stat(value: String, label: String, modifier: Modifier, art: @Composa
 }
 
 @Composable
-private fun PersonalProfile(data: JSONObject) {
+private fun PersonalProfile(data: JSONObject, photo: @Composable () -> Unit) {
     val profile = data.optJSONObject("profile")
     if (profile == null) {
         GameEmpty("Your profile isn’t ready yet", "Tap refresh to try again.")
@@ -230,6 +230,7 @@ private fun PersonalProfile(data: JSONObject) {
         profile.field("motto").takeIf(String::isNotBlank)?.let { Text(it, style = MaterialTheme.typography.titleMedium) }
         Text(listOf(data.optJSONObject("tier")?.field("name").orEmpty(), "${data.optInt("season_xp")} season XP").filter(String::isNotBlank).joinToString(" · "))
     }
+    photo()
     val streak = data.optJSONObject("streak")
     Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Stat("${data.optInt("week_xp")}", "XP this week", Modifier.weight(1f).fillMaxHeight()) { BoltArt(it) }

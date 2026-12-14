@@ -91,7 +91,6 @@ internal fun parentSummaryHindi(data: JSONObject): String {
 internal fun ProfileExtras(model: StagingModel, data: JSONObject, saved: () -> Unit) {
     val profile = data.optJSONObject("profile") ?: return
     var editing by remember { mutableStateOf(false) }
-    PhotoControls(model, data, saved)
     GameButton({ editing = true }, Modifier.fillMaxWidth(), !model.busy, Tone.Paper) { Text("Edit my motto and favourite") }
     if (editing) AboutMe(model, profile, { editing = false }) { editing = false; saved() }
 

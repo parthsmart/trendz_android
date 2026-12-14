@@ -107,7 +107,7 @@ internal fun GameShell(model: StagingModel) {
     LaunchedEffect(model.error, model.playerTab, model.trainingRun, model.arena, model.showRushSetup, model.mainRun, model.expedition, model.journeyResult) {
         scroll.scrollTo(0)
     }
-    LaunchedEffect(model.showInbox, model.social == null, model.selected, model.training, model.mainMenu) { scroll.scrollTo(0) }
+    LaunchedEffect(model.signedIn, model.showInbox, model.social == null, model.selected, model.training, model.mainMenu) { scroll.scrollTo(0) }
     val insets = if (tab == null) WindowInsets.safeDrawing
         else WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
     CompositionLocalProvider(LocalContentColor provides Color.White, LocalPhotos provides model::photo) {
