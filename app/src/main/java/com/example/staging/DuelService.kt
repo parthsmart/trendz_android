@@ -227,6 +227,18 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
 
     fun match(action: String) = JSONObject(authorized("$api/api/drill", JSONObject().put("action", action)))
 
+    fun eventCall(name: String, args: JSONObject = JSONObject()) = authorized("$project/rest/v1/rpc/$name", args)
+
+    private fun drill(body: JSONObject) = JSONObject(authorized("$api/api/drill", body))
+
+    fun ghostOptions() = drill(JSONObject().put("action", "ghost_options"))
+
+    fun ghostRace(target: String): String = drill(JSONObject().put("action", "live_ghost").put("target", target)).getString("duel_id")
+
+    fun royaleJoin(): String = drill(JSONObject().put("action", "royale_join")).getString("game_id")
+
+    fun tournamentCheckIn(match: String) = drill(JSONObject().put("action", "tournament_check_in").put("match_id", match))
+
     fun presence() = lobbyPresence(project, publicKey, token, studentId)
 
     fun lobby() = JSONObject(authorized("$project/rest/v1/rpc/my_live_duels", JSONObject()))

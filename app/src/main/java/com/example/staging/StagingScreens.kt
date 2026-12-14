@@ -74,7 +74,8 @@ internal fun StagingDuels(model: StagingModel = viewModel()) {
 
 /** True while a game or its result owns the whole screen: nothing scrolls and the keypad stays put. */
 internal fun StagingModel.onStage() = signedIn && when {
-    playerTab != null -> playerTab == PlayerTab.Weekly && trainingRun != null ||
+    playerTab != null -> playerTab == PlayerTab.Events && royale != null ||
+        playerTab == PlayerTab.Weekly && trainingRun != null ||
         playerTab == PlayerTab.Journey && (expedition != null || journeyResult != null)
     arena != null -> trainingRun != null && mainMenu == null
     rush != null -> true
@@ -86,6 +87,7 @@ internal fun StagingModel.scene(): Scene {
     val tab = playerTab
     return when {
         !signedIn -> Scene.Home
+        tab == PlayerTab.Events && royale != null -> Scene.Duel
         tab == PlayerTab.Weekly && trainingRun != null || tab == null && arena != null && mainRun != null -> Scene.Test
         tab == PlayerTab.Journey && (expedition != null || journeyResult != null) ->
             if ((expedition?.paper ?: journeyResult)?.field("kind") == "boss") Scene.Boss else Scene.Practice

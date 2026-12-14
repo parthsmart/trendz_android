@@ -375,8 +375,9 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
         val access = withContext(Dispatchers.IO) { service.practiceAccess() }
         practiceRules = access.optJSONObject("settings")
         arenaSite = withContext(Dispatchers.IO) {
-            siteGames(access, service.featureAllowed("oral_rounds"),
-                listOf("battle_royale", "tournaments", "ghost_race").any(service::featureAllowed), service.featureAllowed("leagues"))
+            val events = LiveEvent.entries.filter { service.featureAllowed(it.flag) }
+            liveEvents = events
+            siteGames(access, service.featureAllowed("oral_rounds"), events.isNotEmpty(), service.featureAllowed("leagues"))
         }
         arena = practiceModes(access)
     }
@@ -835,6 +836,53 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    internal var liveEvents by mutableStateOf<List<LiveEvent>>(emptyList())
+    internal var eventTab by mutableStateOf<LiveEvent?>(null)
+    internal var openTournament by mutableStateOf<String?>(null)
+    internal var royale by mutableStateOf<RoyaleGame?>(null)
+        private set
+    internal var autoOpened = ""
+    internal val enteredDuels = mutableSetOf<String>()
+    internal val leftRoyales = mutableSetOf<String>()
+
+    /** Where Back goes after a race that was started from a page. */
+    private var raceReturn: PlayerTab? = null
+
+    private fun raceFromEvents(id: String) {
+        raceReturn = PlayerTab.Events
+        showInbox = false
+        arena = null
+        training = null
+        mainMenu = null
+        playerTab = null
+        enterLive(id)
+    }
+
+    internal fun raceGhost(target: String) = task {
+        raceFromEvents(withContext(Dispatchers.IO) { service.ghostRace(target) })
+    }
+
+    internal fun enterTournamentDuel(id: String) {
+        if (id.isBlank() || live != null) return
+        enteredDuels += id
+        raceFromEvents(id)
+    }
+
+    internal fun openRoyale(id: String) {
+        leftRoyales -= id
+        royale = RoyaleGame(id, this)
+    }
+
+    internal fun joinRoyale(again: Boolean = false) = task {
+        if (again) royale?.let { leftRoyales += it.id }
+        openRoyale(withContext(Dispatchers.IO) { service.royaleJoin() })
+    }
+
+    internal fun closeRoyale() {
+        royale?.let { leftRoyales += it.id }
+        royale = null
+    }
+
     private fun enterLive(id: String) {
         lobby = null
         live = LiveRace(service, requests, id)
@@ -861,6 +909,8 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
     fun exitRace() {
         val race = live ?: return
         live = null
+        raceReturn?.let { playerPage(it) }
+        raceReturn = null
         if (race.id == null) task { withContext(Dispatchers.IO) { service.leaveQueue() } }
     }
 
@@ -922,6 +972,13 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
 
     fun home() = task { challengeOptions = null; sentMessage = ""; selected = null; resultRow = null; result = ""; loadInbox() }
     fun signOut() = task {
+        royale = null
+        openTournament = null
+        eventTab = null
+        raceReturn = null
+        autoOpened = ""
+        enteredDuels.clear()
+        leftRoyales.clear()
         notices = emptyList()
         noticeError = false
         linkedDetail = null

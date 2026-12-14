@@ -287,6 +287,88 @@ class StudentScreensTest {
         assertTrue(rule.onAllNodesWithText("Play today’s challenge").fetchSemanticsNodes().isEmpty())
     }
 
+    private fun at(millis: Long) = java.time.Instant.ofEpochMilli(1_800_000_000_000 + millis).toString().replace("Z", "+00:00")
+
+    private fun openEvents() {
+        open(2300)
+        model.openArena(); settle()
+        press("Battle royale and tournaments")
+    }
+
+    @Test fun ghostRaceStartsFromLiveEvents() {
+        on("drill:ghost_options", """{"best":{"correct":14,"attempted":16},"topper":{"name":"Meera Iyer","correct":21,"attempted":22}}""")
+        on("drill:live_ghost", """{"duel_id":"g1"}""")
+        openEvents()
+        sees("Beat my best"); sees("Meera Iyer"); shot("79-ghost-races")
+        press("Race the topper")
+        assertEquals("topper", sent("drill:live_ghost").single().getString("target"))
+        assertEquals("g1", model.live?.id)
+        assertNull(model.arena)
+        rule.runOnUiThread { model.exitRace() }
+        settle()
+        assertEquals(PlayerTab.Events, model.playerTab)
+    }
+
+    @Test fun tournamentSignUpAndCheckIn() {
+        val card = """"name":"Saturday Speed Cup","level":"Level 1","max_players":16,"signup_opens_at":"2020-01-01T00:00:00+00:00",
+            "signup_closes_at":"2099-01-01T00:00:00+00:00","start_at":"2099-01-01T01:00:00+00:00""""
+        on("my_tournaments", """{"titles":0,"tournaments":[{"id":"t1",$card,"status":"signup","joined":false,"count":5}]}""")
+        on("tournament_join", """{"ok":true}""")
+        openEvents()
+        press("Tournaments")
+        sees("Saturday Speed Cup"); shot("80-tournaments")
+        on("my_tournaments", """{"titles":0,"tournaments":[{"id":"t1",$card,"status":"running","joined":true,"count":4,"my_match":{"status":"ready"}}]}""")
+        FakeTrendz.replies["tournament_state"] = {
+            val now = System.currentTimeMillis()
+            fun time(millis: Long) = java.time.Instant.ofEpochMilli(millis).toString().replace("Z", "+00:00")
+            """{"id":"t1",$card,"status":"running","rounds":2,"server_now":"${time(now)}",
+            "entries":[{"id":"$ME","name":"Kid","me":true},{"id":"p1","name":"Aarav Shah","me":false},{"id":"p2","name":"Meera Iyer"},{"id":"p3","name":"Kabir Rao"}],
+            "matches":[{"id":"m1","round":1,"a_id":"$ME","b_id":"p1","status":"ready","ready_at":"${time(now - 1000)}","checkin_until":"${time(now + 150_000)}","a_in":false,"b_in":false},
+                {"id":"m2","round":1,"a_id":"p2","b_id":"p3","status":"done","winner_id":"p2","a_correct":20,"b_correct":17},
+                {"id":"m3","round":2,"b_id":"p2","status":"pending"}]}"""
+        }
+        on("drill:tournament_check_in", """{"duel_id":"d9"}""")
+        press("Sign up")
+        assertEquals("t1", sent("tournament_join").single().getString("p_tournament"))
+        sees("Semi-finals vs Aarav Shah"); shot("81-tournament-match")
+        press("Check in")
+        assertEquals("m1", sent("drill:tournament_check_in").single().getString("match_id"))
+        assertEquals("d9", model.live?.id)
+    }
+
+    @Test fun battleRoyaleAnswersAndLeaves() {
+        on("my_royale", """{"active":null,"level":"Level 1","wins":1,"recent":[{"place":1,"size":9,"xp":42,"category_name":"Add and subtract"}]}""")
+        on("drill:royale_join", """{"game_id":"r1"}""")
+        val begin = android.os.SystemClock.elapsedRealtime()
+        FakeTrendz.replies["royale_state"] = {
+            val now = android.os.SystemClock.elapsedRealtime()
+            """{"id":"r1","status":"live","category_name":"Add and subtract","round":1,"round_seconds":30,"server_now":"${at(now)}",
+            "round_start_at":"${at(begin - 2000)}","round_end_at":"${at(begin + 120_000)}",
+            "questions":[{"type":"add_sub","rows":[48,-17,92],"text":"48 - 17 + 92"},{"type":"mul","text":"12 x 4"}],
+            "me":{"alive":true,"place":null,"round_correct":0,"round_attempted":0},
+            "players":[{"id":"$ME","me":true,"name":"Kid","alive":true},{"id":"p1","name":"Aarav Shah","alive":true},{"id":"p2","name":"Meera Iyer","alive":false,"place":3}]}"""
+        }
+        on("royale_answer", """{"ok":true,"correct":true,"round_correct":1,"round_attempted":1}""")
+        openEvents()
+        press("Royale")
+        sees("Last one standing wins"); shot("82-royale-home")
+        press("Join battle royale")
+        settle(1500)
+        sees("48"); shot("83-royale-question")
+        "123".forEach { tap("$it") }
+        tap("GO")
+        settle(1500)
+        val answer = sent("royale_answer").single()
+        assertEquals(0, answer.getInt("p_index"))
+        assertEquals("123", answer.getString("p_answer"))
+        sees("12 × 4")
+        tap("Leave")
+        sees("Leave this game?")
+        press("Leave")
+        assertNull(model.royale)
+        assertEquals(PlayerTab.Events, model.playerTab)
+    }
+
     @Test fun signIn() { open(signedIn = false); sees("Student sign-in"); shot("01-signin") }
 
     @Test fun home() { open(); sees("Flash numbers"); shot("02-home") }

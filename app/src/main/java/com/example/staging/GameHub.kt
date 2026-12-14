@@ -39,6 +39,7 @@ internal enum class GameTab(val label: String) {
 internal fun currentGameTab(s: HubState): GameTab? {
     if (!s.signedIn || s.inGame) return null
     if (s.playerTab == PlayerTab.Calling || s.playerTab == PlayerTab.Simple) return if (s.drilling) null else GameTab.Arena
+    if (s.playerTab == PlayerTab.Events) return GameTab.Arena
     if (s.playerTab == PlayerTab.WeakSpots) return if (s.drilling) null else GameTab.Me
     return when {
         s.arenaOpen -> if (s.arenaDetail) null else GameTab.Arena
@@ -69,7 +70,7 @@ internal data class HubState(
 internal fun StagingModel.hubState() = HubState(
     signedIn = signedIn,
     inGame = practice != null || round != null || live != null || rush != null || showRushSetup ||
-        trainingRun != null || mainRun != null || expedition != null,
+        trainingRun != null || mainRun != null || expedition != null || royale != null,
     arenaOpen = arena != null,
     arenaDetail = training != null || mainMenu != null,
     playerTab = playerTab,

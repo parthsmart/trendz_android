@@ -193,7 +193,7 @@ internal fun SiteGameTiles(model: StagingModel) {
                     // These two keep the Arena underneath, so Back returns to it at once.
                     SiteGame.Calling -> model.playerPage(PlayerTab.Calling)
                     SiteGame.Simple -> model.playerPage(PlayerTab.Simple)
-                    else -> model.openSite(game.title, game.path)
+                    else -> model.playerPage(PlayerTab.Events)
                 }
             },
             enabled = !model.busy) {
