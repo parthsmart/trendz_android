@@ -592,8 +592,12 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
     fun react(item: String, reaction: String) =
         social("social_react", JSONObject().put("p_kind", "feed").put("p_target", item).put("p_reaction", reaction))
 
-    fun report(classmate: String, item: String, reason: String) = social("social_report", JSONObject()
-        .put("p_target", classmate).put("p_context", "feed_item").put("p_context_id", item).put("p_reason", reason))
+    fun report(classmate: String, item: String, reason: String, context: String = "feed_item") = social("social_report", JSONObject()
+        .put("p_target", classmate).put("p_context", context).put("p_context_id", item).put("p_reason", reason))
+
+    fun shareMoments(on: Boolean) = social("social_set_auto_post", JSONObject().put("p_on", on))
+
+    fun hideMoment(id: Long, hidden: Boolean) = social("social_hide_item", JSONObject().put("p_id", id).put("p_hidden", hidden))
 
     fun block(classmate: String) = social("social_block", JSONObject().put("p_other", classmate))
 

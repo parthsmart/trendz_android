@@ -800,6 +800,16 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
     /** A classmate's or your own uploaded photo. Reads run side by side, so a list of faces doesn't queue. */
     internal suspend fun photo(path: String): ByteArray = withContext(Dispatchers.IO) { service.photo(path) }
 
+    fun shareMoments(on: Boolean) = task {
+        withContext(Dispatchers.IO) { service.shareMoments(on) }
+        loadFriends()
+    }
+
+    fun hideMoment(id: Long, hidden: Boolean) = task {
+        withContext(Dispatchers.IO) { service.hideMoment(id, hidden) }
+        loadFriends()
+    }
+
     fun friendAction(action: FriendAction, id: String) = task {
         withContext(Dispatchers.IO) { service.changeFriendRequest(action, id) }
         loadFriends()

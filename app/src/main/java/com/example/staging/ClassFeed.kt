@@ -92,28 +92,25 @@ internal fun ClassFeed(model: StagingModel) {
 
     reporting?.let { item ->
         val student = item.field("student_id")
-        AlertDialog(
-            onDismissRequest = { reporting = null },
-            title = { Text("Tell your teacher") },
-            text = {
-                Column {
-                    REPORT_REASONS.forEach { (key, label) ->
-                        GameLink(label, {
-                            reporting = null
-                            send("Thank you. Your teacher will look at it.") { model.reportClassmate(student, item.getString("id"), key) }
-                        })
-                    }
-                }
-            },
-            confirmButton = {
-                GameLink("Block this classmate", {
-                    reporting = null
-                    send("Blocked. They are not told.") { model.blockClassmate(student) }
-                })
-            },
-            dismissButton = { GameLink("Cancel", { reporting = null }) },
-        )
+        ReportDialog({ key ->
+            reporting = null
+            send("Thank you. Your teacher will look at it.") { model.reportClassmate(student, item.getString("id"), key) }
+        }, { reporting = null }) {
+            reporting = null
+            send("Blocked. They are not told.") { model.blockClassmate(student) }
+        }
     }
+}
+
+@Composable
+internal fun ReportDialog(pick: (String) -> Unit, cancel: () -> Unit, block: (() -> Unit)? = null) {
+    AlertDialog(
+        onDismissRequest = cancel,
+        title = { Text("Tell your teacher") },
+        text = { Column { REPORT_REASONS.forEach { (key, label) -> GameLink(label, { pick(key) }) } } },
+        confirmButton = { if (block != null) GameLink("Block this classmate", block) },
+        dismissButton = { GameLink("Cancel", cancel) },
+    )
 }
 
 @Composable

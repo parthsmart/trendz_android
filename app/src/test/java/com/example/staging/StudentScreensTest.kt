@@ -525,6 +525,34 @@ class StudentScreensTest {
         assertEquals("p9", sent("social_unblock").single().getString("p_other"))
     }
 
+    @Test fun momentsPrivacyAndReporting() {
+        for (name in listOf("social_set_auto_post", "social_hide_item", "social_report", "social_unblock")) on(name, """{"ok":true}""")
+        on("social_home", """{"ok":true,"level":"Level 1","enabled":{"friends":true},"auto_post":true,
+            "my_events":[{"id":7,"kind":"level_up","payload":{"level":"Level 2"},"created_at":"2026-12-13T10:00:00Z","hidden":false}],
+            "friends":[{"id":"p1","name":"Aarav Shah","level":"Level 1"}],
+            "requests":[{"id":"r1","other_id":"p3","name":"Kabir Rao","direction":"in","status":"pending_student"}],"classmates":[],"blocked":[]}""")
+        open(); model.openFriends(); settle()
+        press("News")
+        sees("My moments"); shot("92-my-moments")
+        rule.onNode(isToggleable()).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); settle()
+        assertEquals(false, sent("social_set_auto_post").single().getBoolean("p_on"))
+        press("Hide")
+        assertEquals(7L, sent("social_hide_item").single().getLong("p_id"))
+        press("Friends"); open3dots("Aarav Shah"); press("Report"); press("Unkind")
+        sees("Your teacher will look at it")
+        press("Requests (1)"); press("Report this request"); press("Something else")
+        assertEquals(listOf("student:p1", "friend_request:r1"),
+            sent("social_report").map { "${it.getString("p_context")}:${it.getString("p_context_id")}" })
+    }
+
+    @Test fun unblockStaysWhenFriendsAreOff() {
+        on("social_unblock", """{"ok":true}""")
+        on("social_home", """{"ok":true,"enabled":{"friends":false},"friends":[],"requests":[],"classmates":[],"blocked":[{"id":"p9","name":"Dev Patel"}]}""")
+        open(); model.openFriends(); settle()
+        press("Unblock")
+        assertEquals("p9", sent("social_unblock").single().getString("p_other"))
+    }
+
     @Test fun photoIsShrunkUploadedAndRemoved() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val file = java.io.File(context.cacheDir, "drawn.jpg")
