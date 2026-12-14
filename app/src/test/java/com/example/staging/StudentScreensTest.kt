@@ -389,6 +389,31 @@ class StudentScreensTest {
         sees("Answer: 579"); shot("86-custom-result")
     }
 
+    @Test fun chartsResourcesAndCertificate() {
+        val today = indiaDay(System.currentTimeMillis())
+        val results = org.json.JSONArray().put(org.json.JSONObject().put("category_id", "c1").put("correct", 8).put("total", 10)
+            .put("time_seconds", 60).put("entry_date", today).put("student_round_id", "r1"))
+        FakeTrendz.replies["results"] = { results.toString() }
+        on("attendance_summary", "[]"); on("category_series", "[]")
+        on("round_series", """[{"id":"s1","name":"Series 1","is_current":true}]""")
+        on("student_rounds", """[{"id":"r1","series_id":"s1","round_number":1,"round_date":"$today"}]""")
+        on("categories", """[{"id":"c1","name":"Addition","active":true}]""")
+        on("resources", """[{"title":"Rulebook","url":"https://example.test/rules","topic":"Competition"},{"title":"Bad","url":"javascript:alert(1)"}]""")
+        val data = org.json.JSONObject("""{"profile":{"full_name":"Riya Patel","level":"Level 1"}}""")
+        val badge = org.json.JSONObject("""{"name":"Silver rank","category":"rank","earned_at":"2026-11-02","description":"Reached Silver"}""")
+        val made = certificate(data, badge)!!
+        assertEquals(Certificate("Riya Patel", "Silver rank", "Reached Silver", "Level 1", "2 November 2026"), made)
+        val page = android.graphics.Bitmap.createBitmap(2000, 1414, android.graphics.Bitmap.Config.ARGB_8888)
+        drawCertificate(android.graphics.Canvas(page), made)
+        java.io.File(System.getenv("TRENDZ_SHOTS") ?: "build/shots").apply { mkdirs() }.resolve("89-certificate.png")
+            .outputStream().use { page.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        open(2600)
+        model.playerPage(PlayerTab.Progress); settle()
+        shot("87-progress-top")
+        sees("Practice charts"); sees("Learning resources"); sees("Rulebook"); sees("This week"); shot("87-progress")
+        tap("4 weeks"); shot("88-progress-weeks")
+    }
+
     @Test fun signIn() { open(signedIn = false); sees("Student sign-in"); shot("01-signin") }
 
     @Test fun home() { open(); sees("Flash numbers"); shot("02-home") }

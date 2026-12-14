@@ -379,6 +379,13 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
                 "&student_id=eq.$studentId&order=round_number.desc&limit=200"))
             .put("results", rows("results?select=student_round_id,category_id,correct,total" +
                 "&student_id=eq.$studentId&student_round_id=not.is.null&order=created_at.desc&limit=1000"))
+            .put("today", today)
+            // Charts and resources are extras: the score sheet still shows when one of these fails.
+            .put("practice", runCatching { rows("results?select=category_id,correct,total,time_seconds,entry_date,created_at,practice_mode" +
+                "&student_id=eq.$studentId&entry_date=gte.${daysBefore(today, 34)}&order=created_at.desc&limit=1000") }.getOrDefault(JSONArray()))
+            .put("activities", runCatching { rows("categories?select=id,name") }.getOrDefault(JSONArray()))
+            .put("resources", runCatching { rows("resources?select=title,url,topic,description&active=eq.true&order=sort_order.asc") }
+                .getOrDefault(JSONArray()))
     }
 
     /** The student's own details (same fields as the website's Account page) and practice access. */

@@ -135,7 +135,7 @@ internal fun PlayerScreen(model: StagingModel, tab: PlayerTab) {
     when {
         failed -> GameEmpty("This page didn’t load", if (why == OFFLINE_MESSAGE || why.isBlank()) "Tap refresh to try again." else why)
         current == null -> GameLoading()
-        tab == PlayerTab.Badges -> BadgeWall(current, model)
+        tab == PlayerTab.Badges -> BadgeWall(current)
         tab == PlayerTab.Profile -> {
             PersonalProfile(current)
             ProfileExtras(model, current) { retry++ }
@@ -171,7 +171,7 @@ private fun Standings(data: JSONObject, league: Boolean, level: String?, board: 
 }
 
 @Composable
-private fun BadgeWall(data: JSONObject, model: StagingModel) {
+private fun BadgeWall(data: JSONObject) {
     val badges = data.optJSONArray("badges")?.records().orEmpty().sortedBy { it.field("earned_at").isBlank() }
     val earned = badges.count { it.field("earned_at").isNotBlank() }
     GamePanel(tone = Tone.Brass) {
@@ -183,6 +183,8 @@ private fun BadgeWall(data: JSONObject, model: StagingModel) {
             }
         }
     }
+    var shown by remember { androidx.compose.runtime.mutableStateOf<Certificate?>(null) }
+    shown?.let { CertificateDialog(it) { shown = null } }
     badges.chunked(2).forEach { pair ->
         Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             pair.forEach { badge ->
@@ -193,9 +195,7 @@ private fun BadgeWall(data: JSONObject, model: StagingModel) {
                     Text(badge.field("name"), style = MaterialTheme.typography.titleMedium)
                     Text(badge.field("description"), style = MaterialTheme.typography.bodySmall)
                     if (won) Text("Earned ${shortDay(date)}", color = Play.Leaf, style = MaterialTheme.typography.labelMedium)
-                    if (won && badge.field("category") in setOf("rank", "award", "league")) GameLink("Certificate", {
-                        model.openSite("Certificate", "/pages/certificate.html?badge=" + android.net.Uri.encode(badge.field("key")))
-                    }, enabled = !model.busy, color = Play.Sea)
+                    if (won && badge.field("category") in setOf("rank", "award", "league")) GameLink("Certificate", { shown = certificate(data, badge) }, color = Play.Sea)
                 }
             }
             if (pair.size == 1) Spacer(Modifier.weight(1f))

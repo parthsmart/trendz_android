@@ -82,7 +82,7 @@ internal fun ProgressScreen(model: StagingModel) = Loaded("Progress", model, mod
         }
     }
     if (rounds.size > shown) GameLink("Show older rounds", { shown += 5 }, Modifier.fillMaxWidth())
-    GameLink("Charts and resources on the website", { model.openSite("Progress", "/pages/progress.html") }, Modifier.fillMaxWidth(), !model.busy)
+    ProgressExtras(model, data)
 }
 
 @Composable
