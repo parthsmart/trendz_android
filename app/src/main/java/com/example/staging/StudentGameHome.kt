@@ -29,7 +29,10 @@ internal data class StudentHome(val xp: JSONObject?, val league: JSONObject?, va
     val streak: JSONObject? = null, val homework: List<Assignment>? = null, val abacus: Boolean = false,
     val challenge: JSONObject? = null, val challengeBoard: JSONArray? = null, val stars: JSONObject? = null,
     /** XP and missions arrived; the rest of the home is still on its way. */
-    val partial: Boolean = false)
+    val partial: Boolean = false,
+    val classes: List<JSONObject> = emptyList(), val tests: List<JSONObject> = emptyList(),
+    /** The class feed or friends are on, and how many friend requests are waiting. */
+    val myClass: Boolean = false, val friendRequests: Int = 0)
 
 internal fun tierFraction(points: Int, floor: Int, next: Int): Float =
     if (next <= floor) 1f else ((points - floor).toFloat() / (next - floor)).coerceIn(0f, 1f)
@@ -103,6 +106,7 @@ internal fun StudentGameHome(model: StagingModel) {
         }
         Icon(Icons.Rounded.PlayArrow, null, Modifier.size(44.dp))
     }
+    if (home != null && !home.partial) NextUpPanel(model, home)
     LiveLobby(model)
     if (home != null) MissionPanel(model, home)
     if (home != null && !home.partial && (home.xp == null || home.tasks == null || home.streak == null))
@@ -111,6 +115,9 @@ internal fun StudentGameHome(model: StagingModel) {
     GameHeading("Games and more")
     val tiles = buildList<@Composable (Modifier) -> Unit> {
         if (home?.rush != null) add { GameTile("Rush", "Beat the clock", Tone.Bead, !model.busy, it, art = { m -> BoltArt(m) }, open = model::openRush) }
+        if (home?.myClass == true) add { GameTile("My class", when (home.friendRequests) {
+            0 -> "Cheer your classmates"; 1 -> "1 friend request"; else -> "${home.friendRequests} friend requests"
+        }, Tone.Leaf, !model.busy, it, home.friendRequests, { m -> ClassArt(m) }) { model.openClass() } }
         add { GameTile("Duels", if (turns == 0) "Challenge a classmate" else "$turns waiting for you", Tone.Night, !model.busy, it, turns, { m -> SwordsArt(m) }) { model.showInbox = true } }
         add { GameTile("Leaderboard", "Your level’s best", Tone.Sea, !model.busy, it, art = { m -> TrophyArt(m) }) { model.playerPage(PlayerTab.Ranks) } }
         add { GameTile("Avatar shop", "Spend your coins", Tone.Brass, !model.busy, it, art = { m -> ShirtArt(m) }) { model.playerPage(PlayerTab.Store) } }

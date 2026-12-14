@@ -181,8 +181,8 @@ internal fun MoreForMe(model: StagingModel, flags: JSONObject) {
     val feesOn = flags.optBoolean("fees_on")
     GameHeading("More for you")
     GamePanel(padding = PaddingValues(6.dp), spacing = 0.dp) {
-        if (flags.optBoolean("progress_on")) MoreRow(Icons.Rounded.Insights, "Progress", "Score sheet, attendance and resources", !model.busy) {
-            model.openSite("Progress", "/pages/progress.html")
+        if (flags.optBoolean("progress_on")) MoreRow(Icons.Rounded.Insights, "Progress", "Score sheet and attendance", !model.busy) {
+            model.playerPage(PlayerTab.Progress)
         }
         if (flags.optBoolean("skills_on")) MoreRow(Icons.Rounded.Healing, "Fix my weak spots", "Short drills on what you miss most", !model.busy) {
             model.openSite("Fix my weak spots", "/pages/skills.html")
@@ -212,8 +212,9 @@ private fun MoreRow(icon: ImageVector, title: String, detail: String, enabled: B
 
 /** Loads [load] once per refresh and shows loading and error states around [content]. */
 @Composable
-private fun <T> Loaded(title: String, model: StagingModel, load: suspend () -> T, content: @Composable (T) -> Unit) {
-    BackHandler { model.playerPage(PlayerTab.Profile) }
+internal fun <T> Loaded(title: String, model: StagingModel, load: suspend () -> T,
+    back: () -> Unit = { model.playerPage(PlayerTab.Profile) }, content: @Composable (T) -> Unit) {
+    BackHandler(onBack = back)
     var retry by remember { mutableIntStateOf(0) }
     var data by remember(retry) { mutableStateOf<T?>(null) }
     var failed by remember(retry) { mutableStateOf("") }
@@ -221,7 +222,7 @@ private fun <T> Loaded(title: String, model: StagingModel, load: suspend () -> T
         try { data = load() } catch (e: CancellationException) { throw e }
         catch (e: Exception) { failed = friendlyError(e) }
     }
-    GameTitleBar(title, { model.playerPage(PlayerTab.Profile) }, !model.busy, refresh = { retry++ }, refreshEnabled = data != null || failed.isNotEmpty())
+    GameTitleBar(title, back, !model.busy, refresh = { retry++ }, refreshEnabled = data != null || failed.isNotEmpty())
     val current = data
     when {
         failed.isNotEmpty() -> GameEmpty("This page didn’t load", failed) { GameButton({ retry++ }, tone = Tone.Leaf) { Text("Try again") } }

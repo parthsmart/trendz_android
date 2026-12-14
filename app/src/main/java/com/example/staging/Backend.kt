@@ -32,6 +32,6 @@ internal const val OFFLINE_MESSAGE = "Couldn’t reach Trendz. Check your intern
 internal fun friendlyError(e: Throwable): String {
     val text = e.message.orEmpty().trim()
     val technical = text.isBlank() || e is java.net.SocketTimeoutException || e is java.net.UnknownHostException || e is java.net.ConnectException ||
-        e is org.json.JSONException || Regex("""(?i)timeout|timed out|failed to connect|unable to resolve|connection|socket|127\.0\.0\.1|http \d{3}|request failed|exception|\bnull\b|jwt|pgrst|function public\.""").containsMatchIn(text)
+        e is org.json.JSONException || Regex("""(?i)timeout|timed out|failed to connect|unable to resolve|connection|socket|127\.0\.0\.1|http \d{3}|request failed|unexpected end of stream|okhttp|connection reset|broken pipe|\bssl|handshake|cleartext|stream was reset|software caused|exception|\bnull\b|jwt|pgrst|function public\.""").containsMatchIn(text)
     return if (technical) OFFLINE_MESSAGE else text
 }

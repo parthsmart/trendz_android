@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 
-internal enum class PlayerTab { Ranks, League, Badges, Profile, Store, Journey, Rewards, Weekly, Report, Notices, Account, Fees, Classes, Abacus }
+internal enum class PlayerTab { Ranks, League, Badges, Profile, Store, Journey, Rewards, Weekly, Report, Notices, Account, Fees, Classes, Abacus, Progress, ClassRace, Prizes }
 
 internal fun rankText(rank: Int, size: Int, level: String?): String {
     if (rank <= 0) return "Unranked"
@@ -70,6 +70,14 @@ internal fun PlayerScreen(model: StagingModel, tab: PlayerTab) {
         AccountScreen(model)
         return
     }
+    if (tab == PlayerTab.Prizes) {
+        PrizeShopScreen(model)
+        return
+    }
+    if (tab == PlayerTab.Progress) {
+        ProgressScreen(model)
+        return
+    }
     if (tab == PlayerTab.Fees) {
         FeesScreen(model)
         return
@@ -95,14 +103,18 @@ internal fun PlayerScreen(model: StagingModel, tab: PlayerTab) {
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { why = friendlyError(e); failed = true }
     }
-    GameTitleBar(when (tab) { PlayerTab.Ranks -> "Leaderboard"; PlayerTab.League -> "My league"; PlayerTab.Badges -> "Badges"; else -> "Me" },
+    GameTitleBar(when (tab) { PlayerTab.Ranks -> "Leaderboard"; PlayerTab.League -> "My league"; PlayerTab.Badges -> "Badges"; PlayerTab.ClassRace -> "Class vs class"; else -> "Me" },
         refresh = { retry++ }, refreshEnabled = data != null || failed)
-    GameChoices(listOf(PlayerTab.Profile to "Me", PlayerTab.Badges to "Badges", PlayerTab.League to "League", PlayerTab.Ranks to "Ranks"), tab,
+    GameChoices(listOf(PlayerTab.Profile to "Me", PlayerTab.Badges to "Badges", PlayerTab.League to "League", PlayerTab.Ranks to "Ranks"),
+        if (tab == PlayerTab.ClassRace) PlayerTab.League else tab,
         tone = Tone.Brass) { model.playerPage(it) }
     if (tab == PlayerTab.Ranks) {
         GamePicker(boards.toList(), board, "Leaderboard") { board = it; period = "week" }
         if (board != "streak") GameChoices(listOf("week" to "Week", "month" to if (board == "xp") "Season" else "Month", "all" to "All time"), period) { period = it }
     }
+    if (tab == PlayerTab.League || tab == PlayerTab.ClassRace)
+        GameChoices(listOf(PlayerTab.League to "My league", PlayerTab.ClassRace to "Class vs class"), tab) { model.playerPage(it) }
+    if (tab == PlayerTab.ClassRace) GameChoices(listOf("week" to "This week", "month" to "This month"), period) { period = it }
     val current = data
     when {
         failed -> GameEmpty("This page didn’t load", if (why == OFFLINE_MESSAGE || why.isBlank()) "Tap refresh to try again." else why)
@@ -110,8 +122,10 @@ internal fun PlayerScreen(model: StagingModel, tab: PlayerTab) {
         tab == PlayerTab.Badges -> BadgeWall(current, model)
         tab == PlayerTab.Profile -> {
             PersonalProfile(current)
+            ProfileExtras(model, current) { retry++ }
             MoreForMe(model, current)
         }
+        tab == PlayerTab.ClassRace -> ClassRace(current)
         else -> Standings(current, tab == PlayerTab.League, model.dashboard?.level, board)
     }
 }

@@ -56,7 +56,7 @@ internal enum class SiteGame(val title: String, val hint: String, val path: Stri
     Calling("Calling Rounds", "Listen to the numbers and answer", "/pages/oral-rounds.html"),
     Simple("Simple", "Quick sums, one step at a time", "/pages/simple.html"),
     Events("Battle royale and tournaments", "Live events with players from your centre", "/pages/live-duel.html?mode=royale"),
-    Classes("Class vs class and prizes", "Your class against the others, prizes for XP", "/pages/arena.html#classes"),
+    Classes("Class vs class", "Your class against the others", "/pages/arena.html#classes"),
 }
 
 private fun JSONObject.listEmpty(key: String) = optJSONArray(key)?.length() == 0
@@ -187,7 +187,8 @@ internal fun SiteGameTiles(model: StagingModel) {
     GameHeading("More games")
     model.arenaSite.forEach { game ->
         GamePanel(tone = when (game) { SiteGame.Calling -> Tone.Gold; SiteGame.Simple -> Tone.Paper; SiteGame.Events -> Tone.Bead; SiteGame.Classes -> Tone.Sea },
-            onClick = { model.openSite(game.title, game.path) }, enabled = !model.busy) {
+            onClick = { if (game == SiteGame.Classes) model.openPage(PlayerTab.ClassRace) else model.openSite(game.title, game.path) },
+            enabled = !model.busy) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Icon(when (game) {
                     SiteGame.Calling -> Icons.Rounded.RecordVoiceOver

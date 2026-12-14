@@ -43,12 +43,13 @@ internal fun currentGameTab(s: HubState): GameTab? {
         s.playerTab == null -> if (s.otherScreen) null else GameTab.Play
         s.playerTab == PlayerTab.Journey -> if (s.journeyBusy) null else GameTab.Journey
         s.playerTab == PlayerTab.Rewards -> if (s.revealing) null else GameTab.Rewards
+        s.playerTab == PlayerTab.Prizes -> GameTab.Rewards
         s.playerTab in meTabs -> GameTab.Me
         else -> null
     }
 }
 
-private val meTabs = setOf(PlayerTab.Ranks, PlayerTab.League, PlayerTab.Badges, PlayerTab.Profile)
+private val meTabs = setOf(PlayerTab.Ranks, PlayerTab.League, PlayerTab.Badges, PlayerTab.Profile, PlayerTab.ClassRace)
 
 /** A plain snapshot of the model, so the tab rules can be unit tested. */
 internal data class HubState(

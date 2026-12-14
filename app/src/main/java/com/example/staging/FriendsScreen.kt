@@ -42,23 +42,28 @@ internal fun JSONObject.people(key: String, search: String = ""): List<JSONObjec
         .filter { it.getString("name").contains(search.trim(), ignoreCase = true) }
 }
 
+private const val NEWS = 3
+
 @Composable
 internal fun FriendsScreen(model: StagingModel, home: JSONObject) {
     BackHandler { model.closeFriends() }
-    GameTitleBar("Friends", model::closeFriends, !model.busy)
-    GameLink("Class feed, reactions, block and report", { model.openSite("Friends and class", "/pages/friends.html") }, enabled = !model.busy)
+    GameTitleBar(if (model.classFirst) "My class" else "Friends", model::closeFriends, !model.busy)
     if (home.optJSONObject("enabled")?.optBoolean("friends") != true) {
-        GameEmpty("Friends is off", "Your centre has turned off Friends.")
+        ClassFeed(model)
         return
     }
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var tab by rememberSaveable { mutableIntStateOf(if (model.classFirst) NEWS else 0) }
     var search by rememberSaveable { mutableStateOf("") }
     val friends = home.people("friends")
     val requests = home.people("requests")
     val online = friends.count { it.getString("id") in model.presentIds }
     val incoming = requests.count { FriendAction.ACCEPT in it.friendActions() }
-    Text(if (model.presenceReady) "$online online · ${friends.size} in total" else "${friends.size} in total", style = MaterialTheme.typography.titleMedium)
-    GameChoices(listOf(0 to "Friends", 1 to if (incoming == 0) "Requests" else "Requests ($incoming)", 2 to "Find"), tab) { tab = it; search = "" }
+    if (tab != NEWS) Text(if (model.presenceReady) "$online online · ${friends.size} in total" else "${friends.size} in total", style = MaterialTheme.typography.titleMedium)
+    GameChoices(listOf(NEWS to "News", 0 to "Friends", 1 to if (incoming == 0) "Requests" else "Requests ($incoming)", 2 to "Find"), tab) { tab = it; search = "" }
+    if (tab == NEWS) {
+        ClassFeed(model)
+        return
+    }
     GamePanel(padding = PaddingValues(12.dp)) {
         OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Search by name") }, shape = MaterialTheme.shapes.medium)
     }
@@ -103,4 +108,5 @@ internal fun FriendsScreen(model: StagingModel, home: JSONObject) {
             }
         }
     }
+    GameLink("Remove or unblock classmates on the website", { model.openSite("Friends and class", "/pages/friends.html") }, enabled = !model.busy)
 }

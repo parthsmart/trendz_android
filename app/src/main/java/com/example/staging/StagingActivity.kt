@@ -324,6 +324,20 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { runCatching { refreshDashboard(force = true) } }
     }
 
+    internal suspend fun saveAboutMe(motto: String, favourite: String) =
+        requests.withLock { withContext(Dispatchers.IO) { service.saveAboutMe(motto, favourite) } }
+
+    internal suspend fun prizeShop() = requests.withLock { withContext(Dispatchers.IO) { service.prizeShop() } }
+
+    /** Asks or cancels, then reads the shop again so balances and stock are the server's own. */
+    internal suspend fun requestPrize(item: Long) =
+        requests.withLock { withContext(Dispatchers.IO) { service.requestPrize(item); service.prizeShop() } }
+
+    internal suspend fun cancelPrize(request: Long) =
+        requests.withLock { withContext(Dispatchers.IO) { service.cancelPrize(request); service.prizeShop() } }
+
+    internal suspend fun progress() = requests.withLock { withContext(Dispatchers.IO) { service.progress() } }
+
     internal suspend fun playerData(tab: PlayerTab, board: String, period: String) = requests.withLock {
         withContext(Dispatchers.IO) { service.playerData(tab, board, period) }
     }
@@ -710,7 +724,20 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun openFriends() = task { loadFriends() }
+    /** True when Friends was opened from "My class", which starts on the class news. */
+    var classFirst by mutableStateOf(false)
+        private set
+
+    fun openFriends() = task { classFirst = false; loadFriends() }
+    fun openClass() = task { classFirst = true; loadFriends() }
+
+    internal suspend fun classFeed() = requests.withLock { withContext(Dispatchers.IO) { service.classFeed() } }
+    internal suspend fun react(item: String, reaction: String) =
+        requests.withLock { withContext(Dispatchers.IO) { service.react(item, reaction) } }
+    internal suspend fun reportClassmate(classmate: String, item: String, reason: String) =
+        requests.withLock { withContext(Dispatchers.IO) { service.report(classmate, item, reason) } }
+    internal suspend fun blockClassmate(classmate: String) =
+        requests.withLock { withContext(Dispatchers.IO) { service.block(classmate) }; loadFriends() }
     fun closeFriends() {
         if (busy) return
         social = null

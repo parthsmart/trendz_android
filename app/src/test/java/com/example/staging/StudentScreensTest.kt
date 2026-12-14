@@ -195,6 +195,12 @@ class StudentScreensTest {
         rule.onAllNodes(hasClickAction() and (hasText(text) or hasAnyDescendant(hasText(text)) or hasContentDescription(text))).onLast().performClick()
         settle()
     }
+    /** Clicks through semantics, without moving or touching the screen. */
+    private fun press(text: String) {
+        rule.onAllNodes(hasClickAction() and (hasText(text) or hasAnyDescendant(hasText(text)))).onLast()
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        settle()
+    }
     private fun sees(text: String) = assertTrue("\"$text\" is not on screen", rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty())
 
     @Test fun signIn() { open(signedIn = false); sees("Student sign-in"); shot("01-signin") }
@@ -286,6 +292,102 @@ class StudentScreensTest {
     }
 
     @Test fun friends() { open(); model.openFriends(); settle(); sees("Meera Iyer"); shot("18-friends") }
+
+    private fun classWeek() {
+        val now = Instant.now()
+        on("get_eligible_live_classes_for_student", """[{"id":"k1","title":"Speed class","teacher_name":"Ms Rao","status":"scheduled",
+            "scheduled_start_time":"${now.plusSeconds(300)}","duration_minutes":45,"target_level":"1"}]""")
+        on("my_weekly_tests", """[{"id":"w1","title":"Week 50 test","type":"online","state":"upcoming","test_date":"${indiaDay(now.toEpochMilli() + 172_800_000)}"}]""")
+        on("social_feed", """{"ok":true,"enabled":true,"reactions_enabled":true,"items":[
+            {"id":"9","student_id":"p1","name":"Aarav Shah","level":"Level 1","kind":"level_up","payload":{"level":"Level 2"},"created_at":"${now.minusSeconds(7200)}","reactions":{"counts":{"clap":3},"mine":["clap"]}},
+            {"id":"10","student_id":"p2","name":"Meera Iyer","level":"Level 1","kind":"personal_best","payload":{"label":"Flash numbers"},"created_at":"${now.minusSeconds(90000)}","reactions":{"counts":{},"mine":[]}}]}""")
+        on("social_react", """{"ok":true}""")
+        on("social_report", """{"ok":true}""")
+    }
+
+    @Test fun homeShowsWhatIsNext() {
+        classWeek(); open(2300)
+        sees("Speed class"); sees("Join class"); sees("more coming up"); sees("My class")
+        shot("40-next-up")
+        tap(rule.onAllNodesWithText("more coming up", substring = true).fetchSemanticsNodes().first()
+            .config[androidx.compose.ui.semantics.SemanticsProperties.Text].first().text)
+        sees("Week 50 test"); sees("Workbook page 14")
+        shot("41-next-up-open")
+    }
+
+    @Test fun classNewsReactsAndReports() {
+        classWeek(); open(); model.openClass(); settle()
+        sees("Aarav Shah reached Level 2!"); sees("Clap 3")
+        shot("42-class-news")
+        rule.onAllNodesWithText("Fire").onFirst().performScrollTo().performClick(); settle(400)
+        val sent = FakeTrendz.calls.last { it.first == "social_react" }.second
+        assertEquals("9", sent.getString("p_target"))
+        assertEquals("fire", sent.getString("p_reaction"))
+        rule.onAllNodesWithText("Report or block").onFirst().performScrollTo().performClick(); settle()
+        sees("Tell your teacher"); shot("43-report")
+        tap("Unkind"); settle(400)
+        assertEquals("unkind", FakeTrendz.calls.last { it.first == "social_report" }.second.getString("p_reason"))
+        sees("Your teacher will look at it")
+    }
+
+    @Test fun classStandings() {
+        on("class_vs_class", """{"period":"week","from":"2026-12-14","to":"2026-12-20","classes":[
+            {"rank":1,"level":"Level 2","is_mine":false,"avg_xp":412,"active":9,"students":11},
+            {"rank":2,"level":"Level 1","is_mine":true,"avg_xp":305,"active":7,"students":12}]}""")
+        open(); model.playerPage(PlayerTab.ClassRace); settle()
+        sees("Level 1 (your class)"); sees("412 XP"); shot("44-class-race")
+        tap("This month"); settle(400)
+        assertEquals("month", FakeTrendz.calls.last { it.first == "class_vs_class" }.second.getString("p_period"))
+    }
+
+    @Test fun progressScoreSheet() {
+        on("attendance_summary", """[{"present_count":11,"absent_count":1,"excused_count":1,"attendance_pct":91.7}]""")
+        on("round_series", """[{"id":"s1","name":"Old simulator","sort_order":1,"is_current":false},{"id":"s2","name":"New simulator","sort_order":2,"is_current":true}]""")
+        on("category_series", """[{"series_id":"s2","category_id":"c1","sort_order":1},{"series_id":"s2","category_id":"c2","sort_order":2}]""")
+        on("categories", """[{"id":"c1","name":"Addition","sort_order":1,"active":true},{"id":"c2","name":"Multiplication","sort_order":2,"active":true}]""")
+        on("student_rounds", (6 downTo 1).joinToString(",", "[", "]") {
+            """{"id":"r$it","series_id":"s2","round_number":$it,"round_date":"2026-12-0$it"}"""
+        })
+        on("results", """[{"student_round_id":"r6","category_id":"c1","correct":18,"total":20},
+            {"student_round_id":"r6","category_id":"c2","correct":15,"total":20}]""")
+        open(); model.playerPage(PlayerTab.Progress); settle()
+        sees("92%"); sees("Round 6"); sees("33/40"); sees("Show older rounds")
+        shot("45-progress")
+        // Clicked without scrolling to it: scrolling this long page never goes idle under Robolectric.
+        rule.onAllNodesWithText("Show older rounds").onFirst().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        settle(400); sees("Round 1")
+    }
+
+    @Test fun aboutMeIsSaved() {
+        on("set_my_profile", "{}")
+        on("my_profile", """{"profile":{"id":"$ME","full_name":"Riya Patel","level":"Level 1","motto":"One bead at a time","favourite_practice":"flash"},"tier":{"name":"Silver"},"season_xp":620,"week_xp":240,
+            "week":{"from":"2026-12-14","to":"2026-12-20","rounds":6,"practice_days":3,"correct":45,"total":50},
+            "seasons":[{"season":"2026-11-01","tier":"Silver","xp":540,"level":"Level 1","level_rank":3,"level_size":12}]}""")
+        open(2600); model.playerPage(PlayerTab.Profile); settle()
+        sees("This week, for parents"); sees("Seasons")
+        shot("47-profile-extras")
+        rule.onAllNodesWithText("Edit my motto and favourite").onFirst().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        settle(); sees("Everyone in your class can see these.")
+        // The favourite comes pre-filled: choosing one beside a text field in a dialog never goes idle under Robolectric.
+        press("Save"); settle(400); sees("Riya Patel")
+        assertEquals("flash", FakeTrendz.calls.last { it.first == "set_my_profile" }.second.getString("p_favourite"))
+        assertEquals("One bead at a time", FakeTrendz.calls.last { it.first == "set_my_profile" }.second.getString("p_motto"))
+    }
+
+    @Test fun prizeShopAsksBeforeSpending() {
+        on("reward_shop", """{"can_request":true,"earned":900,"spent":100,"balance":800,"coins":240,
+            "items":[{"id":7,"name":"Sticker sheet","icon":"x","description":"A sheet of abacus stickers","cost":150,"stock":4,"currency":"coins"},
+                {"id":8,"name":"Water bottle","icon":"x","description":"","cost":1200,"stock":null,"currency":"xp"}],
+            "redemptions":[{"id":3,"name":"Pencil","cost":100,"currency":"xp","status":"requested","requested_at":"2026-12-10T10:00:00Z","note":null}]}""")
+        on("reward_request", """{"id":4,"balance":90,"currency":"coins"}""")
+        open(2000); model.playerPage(PlayerTab.Prizes); settle()
+        sees("Sticker sheet"); sees("400 XP to go"); sees("Waiting: collect it from your trainer")
+        shot("48-prize-shop")
+        tap("Get it"); sees("This spends 150 coins.")
+        assertTrue(FakeTrendz.calls.none { it.first == "reward_request" })
+        tap("Get it"); settle(400)
+        assertEquals(7L, FakeTrendz.calls.last { it.first == "reward_request" }.second.getLong("p_item"))
+    }
 
     @Test fun liveRace() {
         open()

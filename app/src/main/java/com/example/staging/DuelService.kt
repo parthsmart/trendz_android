@@ -292,6 +292,8 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
                 JSONObject().put("p_board", board).put("p_period", period).put("p_limit", 10)
                     .put("p_level", JSONObject.NULL).put("p_scope", "level"))))
             PlayerTab.League -> JSONObject(authorized(rpc + "league_board", JSONObject()))
+            PlayerTab.ClassRace -> JSONObject(authorized(rpc + "class_vs_class",
+                JSONObject().put("p_period", if (period == "month") "month" else "week")))
             else -> {
                 val pool = java.util.concurrent.Executors.newFixedThreadPool(6)
                 try {
@@ -307,6 +309,42 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
                 } finally { pool.shutdown() }
             }
         }
+    }
+
+    fun prizeShop() = JSONObject(authorized("$project/rest/v1/rpc/reward_shop", JSONObject()))
+
+    fun requestPrize(item: Long) {
+        authorized("$project/rest/v1/rpc/reward_request", JSONObject().put("p_item", item))
+    }
+
+    fun cancelPrize(request: Long) {
+        authorized("$project/rest/v1/rpc/reward_cancel", JSONObject().put("p_id", request))
+    }
+
+    fun saveAboutMe(motto: String, favourite: String) {
+        authorized("$project/rest/v1/rpc/set_my_profile", JSONObject()
+            .put("p_motto", motto.ifBlank { null } ?: JSONObject.NULL)
+            .put("p_favourite", favourite.ifBlank { null } ?: JSONObject.NULL))
+    }
+
+    /** What the website's Progress page reads for its score sheet and attendance. */
+    fun progress(): JSONObject {
+        val rest = "$project/rest/v1/"
+        fun rows(query: String) = JSONArray(authorized(rest + query, null))
+        val today = indiaDay(System.currentTimeMillis())
+        val from = indiaDay(System.currentTimeMillis() - 90L * 86_400_000)
+        val attendance = authorized(rest + "rpc/attendance_summary",
+            JSONObject().put("p_student", studentId).put("p_from", from).put("p_to", today)).trim()
+        return JSONObject()
+            .put("attendance", (if (attendance.startsWith("[")) JSONArray(attendance).optJSONObject(0)
+                else attendance.takeIf { it.startsWith("{") }?.let(::JSONObject)) ?: JSONObject.NULL)
+            .put("series", rows("round_series?select=id,name,sort_order,is_current&order=sort_order.asc"))
+            .put("category_series", rows("category_series?select=series_id,category_id,sort_order&order=sort_order.asc"))
+            .put("categories", rows("categories?select=id,name,sort_order,active&section=eq.round&order=sort_order.asc"))
+            .put("rounds", rows("student_rounds?select=id,series_id,round_number,round_date,created_at" +
+                "&student_id=eq.$studentId&order=round_number.desc&limit=200"))
+            .put("results", rows("results?select=student_round_id,category_id,correct,total" +
+                "&student_id=eq.$studentId&student_round_id=not.is.null&order=created_at.desc&limit=1000"))
     }
 
     /** The student's own details (same fields as the website's Account page) and practice access. */
@@ -379,6 +417,9 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
             val challengeOn = later { featureAllowed("dash_daily_challenge") }
             val challenge = later { runCatching { JSONObject(authorized("$api/api/drill", JSONObject().put("action", "challenge_info"))) }.getOrNull() }
             val board = later { read("daily_challenge_board") }
+            val classes = later { read("get_eligible_live_classes_for_student", student) }
+            val tests = later { read("my_weekly_tests") }
+            val feed = later { read("social_feed", classFeedArgs(1)) }
             val starsOn = later { featureAllowed("dash_stars") }
             val stars = later { read("star_of_month") }
             val streakEarly = runCatching { streakRaw.get()?.let { if (it.trimStart().startsWith("[")) JSONArray(it).optJSONObject(0) else JSONObject(it) } }.getOrNull()
@@ -406,7 +447,11 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
                 challengeBoard = board.get()?.let { runCatching { JSONArray(it) }.getOrNull() },
                 stars = if (starsOn.get()) stars.get()?.let { runCatching { JSONObject(it) }.getOrNull() }
                     ?.takeIf { (it.optJSONObject("month")?.optJSONArray("winners")?.length() ?: 0) +
-                        (it.optJSONObject("week")?.optJSONArray("winners")?.length() ?: 0) > 0 } else null
+                        (it.optJSONObject("week")?.optJSONArray("winners")?.length() ?: 0) > 0 } else null,
+                classes = classes.get()?.let { runCatching { JSONArray(it).records() }.getOrNull() }.orEmpty(),
+                tests = tests.get()?.let { runCatching { JSONArray(it).records() }.getOrNull() }.orEmpty(),
+                myClass = myClassOn(feed.get(), social.get()),
+                friendRequests = friendRequests(social.get())
             )
         } catch (e: java.util.concurrent.ExecutionException) {
             throw e.cause ?: e
@@ -419,6 +464,32 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
     fun featureAllowed(key: String): Boolean = try {
         authorized("$project/rest/v1/rpc/feature_allowed", JSONObject().put("p_key", key)).trim() != "false"
     } catch (_: IOException) { true }
+
+    private fun classFeedArgs(limit: Int) =
+        JSONObject().put("p_scope", "level").put("p_before", JSONObject.NULL).put("p_limit", limit)
+
+    fun classFeed(): JSONObject = JSONObject(authorized("$project/rest/v1/rpc/social_feed", classFeedArgs(20)))
+        .also { check(it.optBoolean("ok")) { "Class news is unavailable for this account." } }
+
+    private fun social(name: String, args: JSONObject) {
+        val reply = JSONObject(authorized("$project/rest/v1/rpc/$name", args))
+        check(reply.optBoolean("ok")) {
+            when (reply.optString("code")) {
+                "SLOW_DOWN" -> "Slow down a little and try again soon."
+                "DISABLED" -> "Your centre has switched this off."
+                "UNAVAILABLE" -> "That classmate is not available."
+                else -> "That didn’t go through. Try again."
+            }
+        }
+    }
+
+    fun react(item: String, reaction: String) =
+        social("social_react", JSONObject().put("p_kind", "feed").put("p_target", item).put("p_reaction", reaction))
+
+    fun report(classmate: String, item: String, reason: String) = social("social_report", JSONObject()
+        .put("p_target", classmate).put("p_context", "feed_item").put("p_context_id", item).put("p_reason", reason))
+
+    fun block(classmate: String) = social("social_block", JSONObject().put("p_other", classmate))
 
     fun friends(): JSONObject {
         val home = JSONObject(authorized("$project/rest/v1/rpc/social_home", JSONObject()))
@@ -516,3 +587,14 @@ internal fun mappedLoginEmail(raw: String?): String? {
     val email = runCatching { org.json.JSONArray("[$text]").getString(0) }.getOrNull()?.lowercase() ?: return null
     return email.takeIf { it.endsWith("@trendz.local") && it.length > "@trendz.local".length }
 }
+
+/** Shown when either half is on, as on the website. */
+internal fun myClassOn(feed: String?, home: String?): Boolean {
+    fun read(raw: String?) = raw?.let { runCatching { JSONObject(it) }.getOrNull() }?.takeIf { it.optBoolean("ok") }
+    return read(feed)?.optBoolean("enabled") == true || read(home)?.optJSONObject("enabled")?.optBoolean("friends") == true
+}
+
+/** Requests waiting for this student's answer. */
+internal fun friendRequests(home: String?): Int =
+    home?.let { runCatching { JSONObject(it).optJSONArray("requests")?.records() }.getOrNull() }.orEmpty()
+        .count { FriendAction.ACCEPT in it.friendActions() }
