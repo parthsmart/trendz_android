@@ -782,6 +782,24 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
         error = ""
     }
 
+    fun unfriend(id: String) = task {
+        withContext(Dispatchers.IO) { service.unfriend(id) }
+        loadFriends()
+    }
+
+    fun block(id: String) = task {
+        withContext(Dispatchers.IO) { service.block(id) }
+        loadFriends()
+    }
+
+    fun unblock(id: String) = task {
+        withContext(Dispatchers.IO) { service.unblock(id) }
+        loadFriends()
+    }
+
+    /** A classmate's or your own uploaded photo. Reads run side by side, so a list of faces doesn't queue. */
+    internal suspend fun photo(path: String): ByteArray = withContext(Dispatchers.IO) { service.photo(path) }
+
     fun friendAction(action: FriendAction, id: String) = task {
         withContext(Dispatchers.IO) { service.changeFriendRequest(action, id) }
         loadFriends()

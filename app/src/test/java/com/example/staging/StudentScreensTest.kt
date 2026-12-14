@@ -58,8 +58,9 @@ private object FakeTrendz {
     private class Reply(url: URL) : HttpURLConnection(url) {
         private val sent = ByteArrayOutputStream()
         private val body: String? by lazy {
-            val json = if (sent.size() == 0) JSONObject() else JSONObject(sent.toString("UTF-8"))
-            val name = url.path.substringAfterLast('/')
+            val text = sent.toString("UTF-8")
+            val json = if (text.startsWith("{")) JSONObject(text) else JSONObject()
+            val name = if ("/storage/" in url.path) "photos" else url.path.substringAfterLast('/')
             val key = if (json.has("action")) "$name:${json.getString("action")}" else name
             synchronized(calls) { calls += key to json }
             replies[key]?.invoke(json)
@@ -200,6 +201,10 @@ class StudentScreensTest {
     private fun press(text: String) {
         rule.onAllNodes(hasClickAction() and (hasText(text) or hasAnyDescendant(hasText(text)))).onLast()
             .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        settle()
+    }
+    private fun open3dots(name: String) {
+        rule.onNodeWithContentDescription("More about $name").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         settle()
     }
     private fun sees(text: String) = assertTrue("\"$text\" is not on screen", rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty())
@@ -500,6 +505,53 @@ class StudentScreensTest {
         model.selected = model.inbox.first(); settle(); shot("16-duel-intro")
         model.selected = null
         model.viewResult(model.inbox.last()); settle(1500); sees("You won!"); shot("17-duel-result")
+    }
+
+    @Test fun unfriendBlockAndUnblock() {
+        on("social_unfriend", """{"ok":true}""")
+        on("social_block", """{"ok":true}""")
+        on("social_unblock", """{"ok":true}""")
+        on("social_home", """{"ok":true,"level":"Level 1","enabled":{"friends":true},"friends":[{"id":"p1","name":"Aarav Shah","level":"Level 1"}],
+            "requests":[],"classmates":[],"blocked":[{"id":"p9","name":"Dev Patel"}]}""")
+        open(); model.openFriends(); settle()
+        open3dots("Aarav Shah"); shot("91-friend-options"); press("Unfriend")
+        sees("Stop being friends?"); shot("90-unfriend")
+        rule.onAllNodes(hasText("Unfriend") and hasClickAction()).onLast().performClick(); settle()
+        assertEquals("p1", sent("social_unfriend").single().getString("p_other"))
+        open3dots("Aarav Shah"); press("Block")
+        rule.onAllNodes(hasText("Block") and hasClickAction()).onLast().performClick(); settle()
+        assertEquals("p1", sent("social_block").single().getString("p_other"))
+        press("Unblock")
+        assertEquals("p9", sent("social_unblock").single().getString("p_other"))
+    }
+
+    @Test fun photoIsShrunkUploadedAndRemoved() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val file = java.io.File(context.cacheDir, "drawn.jpg")
+        val drawn = android.graphics.Bitmap.createBitmap(1600, 900, android.graphics.Bitmap.Config.ARGB_8888)
+        drawn.eraseColor(android.graphics.Color.BLUE)
+        file.outputStream().use { drawn.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }
+        val jpeg = shrinkPhoto(context, android.net.Uri.fromFile(file))
+        val small = android.graphics.BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)
+        assertEquals(256, small.width); assertEquals(256, small.height)
+
+        on("photos", "{}")
+        on("set_my_avatar", """{"old_path":"$ME/old.jpg"}""")
+        on("clear_avatar", """{"old_path":"$ME/old.jpg"}""")
+        open(); settle()
+        kotlinx.coroutines.runBlocking { model.call { uploadPhoto(jpeg) } }
+        val path = sent("set_my_avatar").single().getString("p_path")
+        assertTrue(path, isPhotoPath(path) && path.startsWith("$ME/"))
+        assertEquals("$ME/old.jpg", sent("photos").last().getJSONArray("prefixes").getString(0))
+        kotlinx.coroutines.runBlocking { model.call { removePhoto() } }
+        assertEquals(2, sent("set_my_avatar").size + sent("clear_avatar").size)
+    }
+
+    @Test fun parentNoteInHindi() {
+        val data = JSONObject("""{"profile":{"full_name":"Riya Sen"},"week":{"rounds":6,"practice_days":3,"total":40,"correct":30},"streak":{"current":4}}""")
+        val note = parentSummaryHindi(data)
+        assertTrue(note, "40 में से 30 सही (75%)" in note && "लगातार 4 दिन" in note && note.startsWith("Riya "))
+        assertTrue("अभ्यास नहीं" in parentSummaryHindi(JSONObject("""{"profile":{"full_name":"Riya Sen"},"week":{"rounds":0}}""")))
     }
 
     @Test fun friends() { open(); model.openFriends(); settle(); sees("Meera Iyer"); shot("18-friends") }

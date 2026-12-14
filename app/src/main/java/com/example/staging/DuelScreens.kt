@@ -27,8 +27,10 @@ internal fun PlayerFace(name: String, size: Dp = 46.dp, online: Boolean = false,
     val tone = faces[Math.floorMod(name.hashCode(), faces.size)]
     val context = androidx.compose.ui.platform.LocalContext.current
     // The cartoon avatar the student dressed in the shop; the initial shows until it is drawn, or if it can't be.
-    val picture by produceState(avatar?.let { AvatarArt.cached(it) }, avatar) {
-        if (value == null && avatar != null && isLookToken(avatar)) value = AvatarArt.picture(context, avatar)
+    val photos = LocalPhotos.current
+    val picture by produceState(avatar?.let { AvatarArt.cached(it) ?: PhotoCache[it] }, avatar) {
+        if (value == null && avatar != null) value =
+            if (isLookToken(avatar)) AvatarArt.picture(context, avatar) else photos?.let { PhotoCache.load(avatar, it) }
     }
     Box(Modifier.size(size).chunky(tone.face, tone.lip, size * .36f, 4.dp).padding(bottom = 4.dp), contentAlignment = Alignment.Center) {
         val art = picture

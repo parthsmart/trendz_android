@@ -243,7 +243,7 @@ internal fun AccountScreen(model: StagingModel) = Loaded("Account", model, model
     val active = p.opt("active") != false
     GamePanel(tone = Tone.Night, padding = PaddingValues(18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            PlayerFace(name, 64.dp, avatar = data.field("my_avatar").ifBlank { null })
+            PlayerFace(name, 64.dp, avatar = data.field("my_avatar").ifBlank { p.field("avatar_path") }.ifBlank { null })
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(name, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 Text(listOf(p.field("level"), p.field("student_code")).filter(String::isNotBlank).joinToString(" · "))

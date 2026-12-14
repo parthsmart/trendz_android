@@ -68,10 +68,30 @@ internal fun parentSummary(data: JSONObject): String {
     return lines.joinToString("\n")
 }
 
+/** The website's short Hindi version of the same weekly numbers. */
+internal fun parentSummaryHindi(data: JSONObject): String {
+    val profile = data.optJSONObject("profile") ?: JSONObject()
+    val week = data.optJSONObject("week") ?: JSONObject()
+    val name = profile.field("full_name").trim().split(Regex("\\s+")).first().ifBlank { "आपका बच्चा" }
+    val lines = mutableListOf("$name का इस हफ्ते का Trendz अबेकस सारांश")
+    val rounds = week.optInt("rounds")
+    if (rounds == 0) lines += "$name ने इस हफ्ते अभी तक ऑनलाइन अभ्यास नहीं किया है।"
+    else {
+        lines += "• ${week.optInt("practice_days")} दिन अभ्यास किया ($rounds राउंड)"
+        val total = week.optInt("total")
+        if (total > 0) lines += "• $total में से ${week.optInt("correct")} सही (${Math.round(100.0 * week.optInt("correct") / total)}%)"
+    }
+    val streak = data.optJSONObject("streak")?.optInt("current") ?: 0
+    if (streak > 0) lines += "• लगातार $streak दिन से अभ्यास"
+    lines += if (rounds >= 5) "बहुत बढ़िया मेहनत, ऐसे ही जारी रखें!" else "रोज़ थोड़ा अभ्यास बड़ा फर्क लाता है।"
+    return lines.joinToString("\n")
+}
+
 @Composable
 internal fun ProfileExtras(model: StagingModel, data: JSONObject, saved: () -> Unit) {
     val profile = data.optJSONObject("profile") ?: return
     var editing by remember { mutableStateOf(false) }
+    PhotoControls(model, data, saved)
     GameButton({ editing = true }, Modifier.fillMaxWidth(), !model.busy, Tone.Paper) { Text("Edit my motto and favourite") }
     if (editing) AboutMe(model, profile, { editing = false }) { editing = false; saved() }
 
@@ -97,10 +117,13 @@ internal fun ProfileExtras(model: StagingModel, data: JSONObject, saved: () -> U
     GameHeading("This week, for parents")
     val context = LocalContext.current
     val summary = parentSummary(data)
+    // With the centre's Sunday parents switch on, the shared message also carries a Hindi version.
+    val message = if (data.optBoolean("parents_hindi")) "$summary\n\n${parentSummaryHindi(data)}" else summary
     GamePanel {
         Text(summary)
+        if (message != summary) Text("Sharing also adds the same note in Hindi.", style = MaterialTheme.typography.bodySmall)
         GameButton({
-            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, summary)
+            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, message)
             context.startActivity(Intent.createChooser(send, "Share with a parent"))
         }, Modifier.fillMaxWidth(), tone = Tone.Leaf) { Text("Share with a parent") }
     }

@@ -123,7 +123,7 @@ internal fun FeedCard(item: JSONObject, canReact: Boolean, now: Long, react: (St
     val mine = reactions?.optJSONArray("mine")?.let { list -> (0 until list.length()).map(list::getString).toSet() }.orEmpty()
     GamePanel(spacing = 10.dp) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            PlayerFace(item.field("name"), 40.dp, avatar = item.field("avatar_path").takeIf(::isLookToken))
+            PlayerFace(item.field("name"), 40.dp, avatar = item.field("avatar_path").ifBlank { null })
             Column(Modifier.weight(1f)) {
                 Text(feedLine(item), style = MaterialTheme.typography.titleMedium)
                 Text(listOf(timeAgo(item.field("created_at"), now), item.field("level")).filter { it.isNotBlank() }.joinToString(" · "),

@@ -47,6 +47,69 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
 
     private class ApiError(val status: Int, message: String) : IOException(message)
 
+    /** The photo store takes and gives raw files, not JSON. */
+    private fun storage(method: String, path: String, body: ByteArray? = null, type: String = "application/json"): ByteArray {
+        fun send(): ByteArray {
+            val connection = URL("$project/storage/v1/object/$path").openConnection() as HttpURLConnection
+            try {
+                connection.instanceFollowRedirects = false
+                connection.connectTimeout = 10000
+                connection.readTimeout = 30000
+                connection.requestMethod = method
+                connection.setRequestProperty("Authorization", "Bearer $token")
+                connection.setRequestProperty("apikey", publicKey)
+                if (body != null) {
+                    connection.doOutput = true
+                    connection.setRequestProperty("Content-Type", type)
+                    connection.setRequestProperty("cache-control", "max-age=3600")
+                    connection.outputStream.use { it.write(body) }
+                }
+                val status = connection.responseCode
+                if (status !in 200..299) throw ApiError(status, "The photo store said no. Please try again.")
+                return connection.inputStream.use { it.readBytes() }
+            } finally { connection.disconnect() }
+        }
+        val used = token
+        return try { send() } catch (e: ApiError) {
+            if (e.status != 401) throw e
+            synchronized(renewLock) { if (token == used) authenticate("refresh_token", JSONObject().put("refresh_token", refresh)) }
+            send()
+        }
+    }
+
+    fun photo(path: String): ByteArray {
+        require(isPhotoPath(path))
+        return storage("GET", "authenticated/avatars/$path")
+    }
+
+    /** Old pictures are tidied up; a failure here leaves a stray file, never a broken profile. */
+    private fun forgetPhoto(path: String) {
+        if (isPhotoPath(path)) runCatching {
+            storage("DELETE", "avatars", JSONObject().put("prefixes", JSONArray().put(path)).toString().toByteArray())
+        }
+    }
+
+    /** Same steps as the website: upload under the student's own folder, point the profile at it, drop the old one. */
+    fun uploadPhoto(jpeg: ByteArray) {
+        val name = java.security.SecureRandom().let { random -> ByteArray(9).also(random::nextBytes) }
+            .joinToString("") { "%02x".format(it) }
+        val path = "$studentId/$name.jpg"
+        storage("POST", "avatars/$path", jpeg, "image/jpeg")
+        val reply = try {
+            JSONObject(authorized("$project/rest/v1/rpc/set_my_avatar", JSONObject().put("p_path", path)))
+        } catch (e: IOException) {
+            forgetPhoto(path)
+            throw e
+        }
+        val old = reply.field("old_path")
+        if (old != path) forgetPhoto(old)
+    }
+
+    fun removePhoto() {
+        val reply = JSONObject(authorized("$project/rest/v1/rpc/clear_avatar", JSONObject().put("p_student", JSONObject.NULL)))
+        forgetPhoto(reply.field("old_path"))
+    }
+
     private fun authenticate(grant: String, body: JSONObject) {
         val result = JSONObject(request("$project/auth/v1/token?grant_type=$grant", body, mapOf("apikey" to publicKey)))
         token = result.getString("access_token")
@@ -314,9 +377,11 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
                     val progress = later { featureAllowed("progress") }
                     val skills = later { featureAllowed("weak_spot_drills") }
                     val avatar = later { myAvatar() }
+                    val hindi = later { featureAllowed("parents_sunday") }
                     JSONObject(authorized(rpc + "my_profile", JSONObject().put("p_student", studentId)))
                         .also { require(it.getJSONObject("profile").getString("id") == studentId) }
                         .put("fees_on", fees.get()).put("progress_on", progress.get()).put("skills_on", skills.get())
+                        .put("parents_hindi", hindi.get())
                         .put("my_avatar", avatar.get() ?: JSONObject.NULL)
                 } finally { pool.shutdown() }
             }
@@ -391,7 +456,7 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
     /** The student's own details (same fields as the website's Account page) and practice access. */
     fun account(): JSONObject {
         val rows = JSONArray(authorized("$project/rest/v1/profiles?id=eq.$studentId" +
-            "&select=id,full_name,student_code,level,active,leaderboard_visible,created_at", null))
+            "&select=id,full_name,student_code,level,active,leaderboard_visible,created_at,avatar_path", null))
         val profile = rows.optJSONObject(0) ?: error("Your account details didn’t load. Try again.")
         require(profile.getString("id") == studentId)
         val access = runCatching { practiceAccess() }.getOrNull()
@@ -531,6 +596,10 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
         .put("p_target", classmate).put("p_context", "feed_item").put("p_context_id", item).put("p_reason", reason))
 
     fun block(classmate: String) = social("social_block", JSONObject().put("p_other", classmate))
+
+    fun unblock(classmate: String) = social("social_unblock", JSONObject().put("p_other", classmate))
+
+    fun unfriend(friend: String) = social("social_unfriend", JSONObject().put("p_other", friend))
 
     fun friends(): JSONObject {
         val home = JSONObject(authorized("$project/rest/v1/rpc/social_home", JSONObject()))

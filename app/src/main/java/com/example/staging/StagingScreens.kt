@@ -110,7 +110,7 @@ internal fun GameShell(model: StagingModel) {
     LaunchedEffect(model.showInbox, model.social == null, model.selected, model.training, model.mainMenu) { scroll.scrollTo(0) }
     val insets = if (tab == null) WindowInsets.safeDrawing
         else WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
-    CompositionLocalProvider(LocalContentColor provides Color.White) {
+    CompositionLocalProvider(LocalContentColor provides Color.White, LocalPhotos provides model::photo) {
         ProvideTextStyle(MaterialTheme.typography.bodyMedium) {
             Box(Modifier.fillMaxSize()) {
                 SceneBackdrop(scene, beads = model.signedIn && !model.onStage() && tab != GameTab.Play)
