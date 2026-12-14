@@ -15,8 +15,6 @@ import org.json.JSONObject
 internal class SiteVisit(val title: String, val path: String, val session: JSONObject) {
     /** Calling Rounds reads questions aloud; Android's WebView has no speechSynthesis, so the app lends its own voice. */
     val speaks: Boolean get() = path.startsWith("/pages/oral-rounds.html")
-    /** Certificates print (or save as PDF) through Android's print screen. */
-    val prints: Boolean get() = path.startsWith("/pages/certificate.html")
 }
 
 /** Hides the website's own top bar, tab bar and menus: the app already has its own. Safe to run more than once. */
@@ -73,16 +71,6 @@ internal class TtsBridge(context: android.content.Context, private val view: Web
     @JavascriptInterface fun stop() { engine.stop() }
 
     fun shutdown() { engine.stop(); engine.shutdown() }
-}
-
-/** Lets the page's Print button open Android's print screen, where Save as PDF also works. */
-internal class PrintBridge(private val view: WebView, private val title: String) {
-    @JavascriptInterface fun print() {
-        view.post {
-            val printer = view.context.getSystemService(android.content.Context.PRINT_SERVICE) as? android.print.PrintManager ?: return@post
-            printer.print(title, view.createPrintDocumentAdapter(title), null)
-        }
-    }
 }
 
 /** The page itself, and pages on the same site with the same path, stay inside; anything else asks to leave. */
@@ -165,17 +153,13 @@ internal fun SiteRoom(visit: SiteVisit, exit: () -> Unit) {
                             addJavascriptInterface(it, "AndroidTts")
                             tag = it
                         } else null
-                        if (visit.prints) addJavascriptInterface(PrintBridge(this, visit.title), "AndroidPrint")
-                        val printShim = "window.AndroidPrint && (window.print = function(){ AndroidPrint.print(); });"
                         webViewClient = object : WebViewClient() {
                             override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
                                 if (voice != null) view.evaluateJavascript(SPEECH_SHIM, null)
-                                if (visit.prints) view.evaluateJavascript(printShim, null)
                                 view.evaluateJavascript(EMBED_STYLE, null)
                             }
                             override fun onPageFinished(view: WebView, url: String?) {
                                 if (voice != null) view.evaluateJavascript(SPEECH_SHIM, null)
-                                if (visit.prints) view.evaluateJavascript(printShim, null)
                                 view.evaluateJavascript(EMBED_STYLE, null)
                             }
                             override fun onPageCommitVisible(view: WebView, url: String?) {

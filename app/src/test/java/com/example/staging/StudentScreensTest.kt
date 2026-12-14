@@ -1,5 +1,6 @@
 package com.example.staging
 
+import androidx.compose.ui.test.performSemanticsAction
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -57,8 +58,9 @@ private object FakeTrendz {
     private class Reply(url: URL) : HttpURLConnection(url) {
         private val sent = ByteArrayOutputStream()
         private val body: String? by lazy {
-            val json = if (sent.size() == 0) JSONObject() else JSONObject(sent.toString("UTF-8"))
-            val name = url.path.substringAfterLast('/')
+            val text = sent.toString("UTF-8")
+            val json = if (text.startsWith("{")) JSONObject(text) else JSONObject()
+            val name = if ("/storage/" in url.path) "photos" else url.path.substringAfterLast('/')
             val key = if (json.has("action")) "$name:${json.getString("action")}" else name
             synchronized(calls) { calls += key to json }
             replies[key]?.invoke(json)
@@ -195,7 +197,227 @@ class StudentScreensTest {
         rule.onAllNodes(hasClickAction() and (hasText(text) or hasAnyDescendant(hasText(text)) or hasContentDescription(text))).onLast().performClick()
         settle()
     }
+    /** Clicks through semantics, without moving or touching the screen. */
+    private fun press(text: String) {
+        rule.onAllNodes(hasClickAction() and (hasText(text) or hasAnyDescendant(hasText(text)))).onLast()
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        settle()
+    }
+    private fun open3dots(name: String) {
+        rule.onNodeWithContentDescription("More about $name").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        settle()
+    }
     private fun sees(text: String) = assertTrue("\"$text\" is not on screen", rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty())
+
+    private fun sent(key: String) = synchronized(FakeTrendz.calls) { FakeTrendz.calls.filter { it.first == key }.map { it.second } }
+    private fun tagged(tag: String) = rule.onNodeWithTag(tag, true).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString("")
+    private fun type(answer: Long) = "$answer".forEach { press("$it") }
+    private fun solve(question: String): Long {
+        Regex("(\\d+) ([×÷]) (\\d+)").matchEntire(question)?.destructured?.let { (a, op, b) -> return if (op == "×") a.toLong() * b.toLong() else a.toLong() / b.toLong() }
+        return Regex("[+−]?\\s*\\d+").findAll(question).sumOf { it.value.filterNot(Char::isWhitespace).replace('−', '-').toLong() }
+    }
+
+    @Test fun simplePracticeSavesARound() {
+        on("simple_practice_results", """[{"id":"r1","activity_key":"table_7","source":"offline","correct":9,"total":10,"time_seconds":75,"practiced_on":"2026-12-13"}]""")
+        on("simple_practice_log", "{}")
+        on("skill_log", "1")
+        open(2300)
+        model.openArena(); settle()
+        press("Simple")
+        sees("My results"); shot("70-simple-setup")
+        press("Start")
+        type(solve(tagged("simple_question")))
+        shot("71-simple-question")
+        press("GO")
+        press("Skip")
+        press("Finish now")
+        sees("1 / 2 correct"); sees("Saved to your results."); shot("72-simple-done")
+        val saved = sent("simple_practice_log").single()
+        assertEquals("online", saved.getString("p_source"))
+        assertEquals(1, saved.getInt("p_correct"))
+        assertEquals(2, saved.getInt("p_total"))
+        assertEquals(2, sent("skill_log").single().getJSONArray("p_items").length())
+    }
+
+    @Test fun callingRoundMarksTheAnswer() {
+        open(2300)
+        model.openArena(); settle()
+        press("Calling Rounds")
+        sees("Pause between numbers"); shot("73-calling-setup")
+        press("Start calling")
+        press("Type my answer")
+        press("1"); press("GO")
+        sees("0 / 1 correct"); sees("Not this time"); shot("74-calling-marked")
+        press("Next question")
+        press("Type my answer")
+        sees("Say it again")
+    }
+
+    @Test fun weakSpotDrillMovesBoxes() {
+        on("skill_stats", """{"level":"Level 1","today":"2026-12-14","skills":[{"skill_key":"mul:1x1:7x8","attempts":6,"accuracy":0.5,"median_ms":5000}],"srs":[],"trend":[]}""")
+        on("skill_log", "1")
+        on("skill_drill_finish", """{"boxes":1,"xp":15}""")
+        open(2300)
+        model.playerPage(PlayerTab.WeakSpots); settle()
+        sees("7 × 8 family"); shot("75-weak-spots")
+        press("Start the drill")
+        type(solve(tagged("drill_question")))
+        press("GO")
+        press("Finish now")
+        sees("1 / 1 correct"); sees("+15 XP"); shot("76-weak-spots-done")
+        val finish = sent("skill_drill_finish").single()
+        assertEquals(1, finish.getInt("p_correct"))
+        assertEquals("mul:1x1:7x8", finish.getJSONArray("p_boxes").getJSONObject(0).getString("k"))
+    }
+
+    @Test fun dailyChallengePlaysInTheApp() {
+        on("drill:challenge_info", """{"available":true,"day":"2026-12-14","seconds":60,"category":{"id":"c1","name":"Add and subtract"},"attempt":null}""")
+        on("daily_challenge_board", "[]")
+        open(2300)
+        press("Play today’s challenge")
+        val start = sent("drill:start").single()
+        assertTrue(start.getBoolean("challenge"))
+        assertEquals("c1", start.getString("category_id"))
+        settle(3500)
+        sees("48"); shot("77-challenge-question")
+        "158".forEach { tap("$it") }
+        tap("GO")
+        settle(61_000)
+        sees("Round saved."); shot("78-challenge-result")
+        assertTrue(rule.onAllNodesWithText("Play again").fetchSemanticsNodes().isEmpty())
+        on("drill:challenge_info", """{"available":true,"day":"2026-12-14","seconds":60,"category":{"id":"c1","name":"Add and subtract"},"attempt":{"started_at":"2026-12-14T10:00:00Z","submitted_at":"2026-12-14T10:01:00Z","correct":1,"total":1}}""")
+        press("Back to Home")
+        assertNull(model.trainingRun)
+        assertNull(model.arena)
+        sees("you scored 1/1")
+        assertTrue(rule.onAllNodesWithText("Play today’s challenge").fetchSemanticsNodes().isEmpty())
+    }
+
+    private fun at(millis: Long) = java.time.Instant.ofEpochMilli(1_800_000_000_000 + millis).toString().replace("Z", "+00:00")
+
+    private fun openEvents() {
+        open(2300)
+        model.openArena(); settle()
+        press("Battle royale and tournaments")
+    }
+
+    @Test fun ghostRaceStartsFromLiveEvents() {
+        on("drill:ghost_options", """{"best":{"correct":14,"attempted":16},"topper":{"name":"Meera Iyer","correct":21,"attempted":22}}""")
+        on("drill:live_ghost", """{"duel_id":"g1"}""")
+        openEvents()
+        sees("Beat my best"); sees("Meera Iyer"); shot("79-ghost-races")
+        press("Race the topper")
+        assertEquals("topper", sent("drill:live_ghost").single().getString("target"))
+        assertEquals("g1", model.live?.id)
+        assertNull(model.arena)
+        rule.runOnUiThread { model.exitRace() }
+        settle()
+        assertEquals(PlayerTab.Events, model.playerTab)
+    }
+
+    @Test fun tournamentSignUpAndCheckIn() {
+        val card = """"name":"Saturday Speed Cup","level":"Level 1","max_players":16,"signup_opens_at":"2020-01-01T00:00:00+00:00",
+            "signup_closes_at":"2099-01-01T00:00:00+00:00","start_at":"2099-01-01T01:00:00+00:00""""
+        on("my_tournaments", """{"titles":0,"tournaments":[{"id":"t1",$card,"status":"signup","joined":false,"count":5}]}""")
+        on("tournament_join", """{"ok":true}""")
+        openEvents()
+        press("Tournaments")
+        sees("Saturday Speed Cup"); shot("80-tournaments")
+        on("my_tournaments", """{"titles":0,"tournaments":[{"id":"t1",$card,"status":"running","joined":true,"count":4,"my_match":{"status":"ready"}}]}""")
+        FakeTrendz.replies["tournament_state"] = {
+            val now = System.currentTimeMillis()
+            fun time(millis: Long) = java.time.Instant.ofEpochMilli(millis).toString().replace("Z", "+00:00")
+            """{"id":"t1",$card,"status":"running","rounds":2,"server_now":"${time(now)}",
+            "entries":[{"id":"$ME","name":"Kid","me":true},{"id":"p1","name":"Aarav Shah","me":false},{"id":"p2","name":"Meera Iyer"},{"id":"p3","name":"Kabir Rao"}],
+            "matches":[{"id":"m1","round":1,"a_id":"$ME","b_id":"p1","status":"ready","ready_at":"${time(now - 1000)}","checkin_until":"${time(now + 150_000)}","a_in":false,"b_in":false},
+                {"id":"m2","round":1,"a_id":"p2","b_id":"p3","status":"done","winner_id":"p2","a_correct":20,"b_correct":17},
+                {"id":"m3","round":2,"b_id":"p2","status":"pending"}]}"""
+        }
+        on("drill:tournament_check_in", """{"duel_id":"d9"}""")
+        press("Sign up")
+        assertEquals("t1", sent("tournament_join").single().getString("p_tournament"))
+        sees("Semi-finals vs Aarav Shah"); shot("81-tournament-match")
+        press("Check in")
+        assertEquals("m1", sent("drill:tournament_check_in").single().getString("match_id"))
+        assertEquals("d9", model.live?.id)
+    }
+
+    @Test fun battleRoyaleAnswersAndLeaves() {
+        on("my_royale", """{"active":null,"level":"Level 1","wins":1,"recent":[{"place":1,"size":9,"xp":42,"category_name":"Add and subtract"}]}""")
+        on("drill:royale_join", """{"game_id":"r1"}""")
+        val begin = android.os.SystemClock.elapsedRealtime()
+        FakeTrendz.replies["royale_state"] = {
+            val now = android.os.SystemClock.elapsedRealtime()
+            """{"id":"r1","status":"live","category_name":"Add and subtract","round":1,"round_seconds":30,"server_now":"${at(now)}",
+            "round_start_at":"${at(begin - 2000)}","round_end_at":"${at(begin + 120_000)}",
+            "questions":[{"type":"add_sub","rows":[48,-17,92],"text":"48 - 17 + 92"},{"type":"mul","text":"12 x 4"}],
+            "me":{"alive":true,"place":null,"round_correct":0,"round_attempted":0},
+            "players":[{"id":"$ME","me":true,"name":"Kid","alive":true},{"id":"p1","name":"Aarav Shah","alive":true},{"id":"p2","name":"Meera Iyer","alive":false,"place":3}]}"""
+        }
+        on("royale_answer", """{"ok":true,"correct":true,"round_correct":1,"round_attempted":1}""")
+        openEvents()
+        press("Royale")
+        sees("Last one standing wins"); shot("82-royale-home")
+        press("Join battle royale")
+        settle(1500)
+        sees("48"); shot("83-royale-question")
+        "123".forEach { tap("$it") }
+        tap("GO")
+        settle(1500)
+        val answer = sent("royale_answer").single()
+        assertEquals(0, answer.getInt("p_index"))
+        assertEquals("123", answer.getString("p_answer"))
+        sees("12 × 4")
+        tap("Leave")
+        sees("Leave this game?")
+        press("Leave")
+        assertNull(model.royale)
+        assertEquals(PlayerTab.Events, model.playerTab)
+    }
+
+    @Test fun buildsAndChecksAPracticeSet() {
+        on("jmcwc:status", """{"assigned":true,"paper_available":true,"group_key":"junior1","categories":[{"key":"add","label":"Addition"}],"paper":{"sections":[{"category_key":"add"}]},"attempts":[]}""")
+        on("jmcwc:custom_options", """{"max_per_sheet":20,"max_questions":150,"categories":[{"category_key":"add","official_questions":10}]}""")
+        on("jmcwc:custom_create", """{"custom_set":{"token":"sealed","questions":[{"id":"q1","category_key":"add","prompt":"123 + 456 =","input":{"type":"integer","placeholder":"Enter integer"}}]}}""")
+        on("jmcwc:custom_grade", """{"custom_result":{"score":{"marks":0,"max_marks":3,"wrong":1},"review":[{"id":"q1","category_key":"add","prompt":"123 + 456 =","student_answer":"578","verdict":"wrong","expected":"579","explanation":""}]}}""")
+        open(2300)
+        model.openArena(); settle(); model.openMain(); settle()
+        press("Build a practice set")
+        sees("Addition"); press("+"); shot("84-custom-builder")
+        press("Start set")
+        val request = sent("jmcwc:custom_create").single()
+        assertEquals("easy", request.getString("difficulty"))
+        assertEquals(6, request.getJSONArray("sheets").getJSONObject(0).getInt("count"))
+        sees("123 + 456 ="); rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetText) { it(androidx.compose.ui.text.AnnotatedString("578")) }; settle(); shot("85-custom-question")
+        press("Check my answers"); press("Check")
+        assertEquals("578", sent("jmcwc:custom_grade").single().getJSONObject("answers").getString("q1"))
+        sees("Answer: 579"); shot("86-custom-result")
+    }
+
+    @Test fun chartsResourcesAndCertificate() {
+        val today = indiaDay(System.currentTimeMillis())
+        val results = org.json.JSONArray().put(org.json.JSONObject().put("category_id", "c1").put("correct", 8).put("total", 10)
+            .put("time_seconds", 60).put("entry_date", today).put("student_round_id", "r1"))
+        FakeTrendz.replies["results"] = { results.toString() }
+        on("attendance_summary", "[]"); on("category_series", "[]")
+        on("round_series", """[{"id":"s1","name":"Series 1","is_current":true}]""")
+        on("student_rounds", """[{"id":"r1","series_id":"s1","round_number":1,"round_date":"$today"}]""")
+        on("categories", """[{"id":"c1","name":"Addition","active":true}]""")
+        on("resources", """[{"title":"Rulebook","url":"https://example.test/rules","topic":"Competition"},{"title":"Bad","url":"javascript:alert(1)"}]""")
+        val data = org.json.JSONObject("""{"profile":{"full_name":"Riya Patel","level":"Level 1"}}""")
+        val badge = org.json.JSONObject("""{"name":"Silver rank","category":"rank","earned_at":"2026-11-02","description":"Reached Silver"}""")
+        val made = certificate(data, badge)!!
+        assertEquals(Certificate("Riya Patel", "Silver rank", "Reached Silver", "Level 1", "2 November 2026"), made)
+        val page = android.graphics.Bitmap.createBitmap(2000, 1414, android.graphics.Bitmap.Config.ARGB_8888)
+        drawCertificate(android.graphics.Canvas(page), made)
+        java.io.File(System.getenv("TRENDZ_SHOTS") ?: "build/shots").apply { mkdirs() }.resolve("89-certificate.png")
+            .outputStream().use { page.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        open(2600)
+        model.playerPage(PlayerTab.Progress); settle()
+        shot("87-progress-top")
+        sees("Practice charts"); sees("Learning resources"); sees("Rulebook"); sees("This week"); shot("87-progress")
+        tap("4 weeks"); shot("88-progress-weeks")
+    }
 
     @Test fun signIn() { open(signedIn = false); sees("Student sign-in"); shot("01-signin") }
 
@@ -285,7 +507,185 @@ class StudentScreensTest {
         model.viewResult(model.inbox.last()); settle(1500); sees("You won!"); shot("17-duel-result")
     }
 
+    @Test fun unfriendBlockAndUnblock() {
+        on("social_unfriend", """{"ok":true}""")
+        on("social_block", """{"ok":true}""")
+        on("social_unblock", """{"ok":true}""")
+        on("social_home", """{"ok":true,"level":"Level 1","enabled":{"friends":true},"friends":[{"id":"p1","name":"Aarav Shah","level":"Level 1"}],
+            "requests":[],"classmates":[],"blocked":[{"id":"p9","name":"Dev Patel"}]}""")
+        open(); model.openFriends(); settle()
+        open3dots("Aarav Shah"); shot("91-friend-options"); press("Unfriend")
+        sees("Stop being friends?"); shot("90-unfriend")
+        rule.onAllNodes(hasText("Unfriend") and hasClickAction()).onLast().performClick(); settle()
+        assertEquals("p1", sent("social_unfriend").single().getString("p_other"))
+        open3dots("Aarav Shah"); press("Block")
+        rule.onAllNodes(hasText("Block") and hasClickAction()).onLast().performClick(); settle()
+        assertEquals("p1", sent("social_block").single().getString("p_other"))
+        press("Unblock")
+        assertEquals("p9", sent("social_unblock").single().getString("p_other"))
+    }
+
+    @Test fun momentsPrivacyAndReporting() {
+        for (name in listOf("social_set_auto_post", "social_hide_item", "social_report", "social_unblock")) on(name, """{"ok":true}""")
+        on("social_home", """{"ok":true,"level":"Level 1","enabled":{"friends":true},"auto_post":true,
+            "my_events":[{"id":7,"kind":"level_up","payload":{"level":"Level 2"},"created_at":"2026-12-13T10:00:00Z","hidden":false}],
+            "friends":[{"id":"p1","name":"Aarav Shah","level":"Level 1"}],
+            "requests":[{"id":"r1","other_id":"p3","name":"Kabir Rao","direction":"in","status":"pending_student"}],"classmates":[],"blocked":[]}""")
+        open(); model.openFriends(); settle()
+        press("News")
+        sees("My moments"); shot("92-my-moments")
+        rule.onNode(isToggleable()).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); settle()
+        assertEquals(false, sent("social_set_auto_post").single().getBoolean("p_on"))
+        press("Hide")
+        assertEquals(7L, sent("social_hide_item").single().getLong("p_id"))
+        press("Friends"); open3dots("Aarav Shah"); press("Report"); press("Unkind")
+        sees("Your teacher will look at it")
+        press("Requests (1)"); press("Report this request"); press("Something else")
+        assertEquals(listOf("student:p1", "friend_request:r1"),
+            sent("social_report").map { "${it.getString("p_context")}:${it.getString("p_context_id")}" })
+    }
+
+    @Test fun unblockStaysWhenFriendsAreOff() {
+        on("social_unblock", """{"ok":true}""")
+        on("social_home", """{"ok":true,"enabled":{"friends":false},"friends":[],"requests":[],"classmates":[],"blocked":[{"id":"p9","name":"Dev Patel"}]}""")
+        open(); model.openFriends(); settle()
+        press("Unblock")
+        assertEquals("p9", sent("social_unblock").single().getString("p_other"))
+    }
+
+    @Test fun photoIsShrunkUploadedAndRemoved() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val file = java.io.File(context.cacheDir, "drawn.jpg")
+        val drawn = android.graphics.Bitmap.createBitmap(1600, 900, android.graphics.Bitmap.Config.ARGB_8888)
+        drawn.eraseColor(android.graphics.Color.BLUE)
+        file.outputStream().use { drawn.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }
+        val jpeg = shrinkPhoto(context, android.net.Uri.fromFile(file))
+        val small = android.graphics.BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)
+        assertEquals(256, small.width); assertEquals(256, small.height)
+
+        on("photos", "{}")
+        on("set_my_avatar", """{"old_path":"$ME/old.jpg"}""")
+        on("clear_avatar", """{"old_path":"$ME/old.jpg"}""")
+        open(); settle()
+        kotlinx.coroutines.runBlocking { model.call { uploadPhoto(jpeg) } }
+        val path = sent("set_my_avatar").single().getString("p_path")
+        assertTrue(path, isPhotoPath(path) && path.startsWith("$ME/"))
+        assertEquals("$ME/old.jpg", sent("photos").last().getJSONArray("prefixes").getString(0))
+        kotlinx.coroutines.runBlocking { model.call { removePhoto() } }
+        assertEquals(2, sent("set_my_avatar").size + sent("clear_avatar").size)
+    }
+
+    @Test fun choosingAPhotoReplacesTheShopAvatar() {
+        on("photos", "{}"); on("set_my_avatar", "{}"); on("avatar_save", """{"ok":true}""")
+        open(); settle()
+        kotlinx.coroutines.runBlocking { model.call { uploadPhoto(byteArrayOf(1), lookShowing = true) } }
+        assertEquals("photo", sent("avatar_save").single().getString("p_mode"))
+    }
+
+    @Test fun parentNoteInHindi() {
+        val data = JSONObject("""{"profile":{"full_name":"Riya Sen"},"week":{"rounds":6,"practice_days":3,"total":40,"correct":30},"streak":{"current":4}}""")
+        val note = parentSummaryHindi(data)
+        assertTrue(note, "40 में से 30 सही (75%)" in note && "लगातार 4 दिन" in note && note.startsWith("Riya "))
+        assertTrue("अभ्यास नहीं" in parentSummaryHindi(JSONObject("""{"profile":{"full_name":"Riya Sen"},"week":{"rounds":0}}""")))
+    }
+
     @Test fun friends() { open(); model.openFriends(); settle(); sees("Meera Iyer"); shot("18-friends") }
+
+    private fun classWeek() {
+        val now = Instant.now()
+        on("get_eligible_live_classes_for_student", """[{"id":"k1","title":"Speed class","teacher_name":"Ms Rao","status":"scheduled",
+            "scheduled_start_time":"${now.plusSeconds(300)}","duration_minutes":45,"target_level":"1"}]""")
+        on("my_weekly_tests", """[{"id":"w1","title":"Week 50 test","type":"online","state":"upcoming","test_date":"${indiaDay(now.toEpochMilli() + 172_800_000)}"}]""")
+        on("social_feed", """{"ok":true,"enabled":true,"reactions_enabled":true,"items":[
+            {"id":"9","student_id":"p1","name":"Aarav Shah","level":"Level 1","kind":"level_up","payload":{"level":"Level 2"},"created_at":"${now.minusSeconds(7200)}","reactions":{"counts":{"clap":3},"mine":["clap"]}},
+            {"id":"10","student_id":"p2","name":"Meera Iyer","level":"Level 1","kind":"personal_best","payload":{"label":"Flash numbers"},"created_at":"${now.minusSeconds(90000)}","reactions":{"counts":{},"mine":[]}}]}""")
+        on("social_react", """{"ok":true}""")
+        on("social_report", """{"ok":true}""")
+    }
+
+    @Test fun homeShowsWhatIsNext() {
+        classWeek(); open(2300)
+        sees("Speed class"); sees("Join class"); sees("more coming up"); sees("My class")
+        shot("40-next-up")
+        tap(rule.onAllNodesWithText("more coming up", substring = true).fetchSemanticsNodes().first()
+            .config[androidx.compose.ui.semantics.SemanticsProperties.Text].first().text)
+        sees("Week 50 test"); sees("Workbook page 14")
+        shot("41-next-up-open")
+    }
+
+    @Test fun classNewsReactsAndReports() {
+        classWeek(); open(); model.openClass(); settle()
+        sees("Aarav Shah reached Level 2!"); sees("Clap 3")
+        shot("42-class-news")
+        rule.onAllNodesWithText("Fire").onFirst().performScrollTo().performClick(); settle(400)
+        val sent = FakeTrendz.calls.last { it.first == "social_react" }.second
+        assertEquals("9", sent.getString("p_target"))
+        assertEquals("fire", sent.getString("p_reaction"))
+        rule.onAllNodesWithText("Report or block").onFirst().performScrollTo().performClick(); settle()
+        sees("Tell your teacher"); shot("43-report")
+        tap("Unkind"); settle(400)
+        assertEquals("unkind", FakeTrendz.calls.last { it.first == "social_report" }.second.getString("p_reason"))
+        sees("Your teacher will look at it")
+    }
+
+    @Test fun classStandings() {
+        on("class_vs_class", """{"period":"week","from":"2026-12-14","to":"2026-12-20","classes":[
+            {"rank":1,"level":"Level 2","is_mine":false,"avg_xp":412,"active":9,"students":11},
+            {"rank":2,"level":"Level 1","is_mine":true,"avg_xp":305,"active":7,"students":12}]}""")
+        open(); model.playerPage(PlayerTab.ClassRace); settle()
+        sees("Level 1 (your class)"); sees("412 XP"); shot("44-class-race")
+        tap("This month"); settle(400)
+        assertEquals("month", FakeTrendz.calls.last { it.first == "class_vs_class" }.second.getString("p_period"))
+    }
+
+    @Test fun progressScoreSheet() {
+        on("attendance_summary", """[{"present_count":11,"absent_count":1,"excused_count":1,"attendance_pct":91.7}]""")
+        on("round_series", """[{"id":"s1","name":"Old simulator","sort_order":1,"is_current":false},{"id":"s2","name":"New simulator","sort_order":2,"is_current":true}]""")
+        on("category_series", """[{"series_id":"s2","category_id":"c1","sort_order":1},{"series_id":"s2","category_id":"c2","sort_order":2}]""")
+        on("categories", """[{"id":"c1","name":"Addition","sort_order":1,"active":true},{"id":"c2","name":"Multiplication","sort_order":2,"active":true}]""")
+        on("student_rounds", (6 downTo 1).joinToString(",", "[", "]") {
+            """{"id":"r$it","series_id":"s2","round_number":$it,"round_date":"2026-12-0$it"}"""
+        })
+        on("results", """[{"student_round_id":"r6","category_id":"c1","correct":18,"total":20},
+            {"student_round_id":"r6","category_id":"c2","correct":15,"total":20}]""")
+        open(); model.playerPage(PlayerTab.Progress); settle()
+        sees("92%"); sees("Round 6"); sees("33/40"); sees("Show older rounds")
+        shot("45-progress")
+        // Clicked without scrolling to it: scrolling this long page never goes idle under Robolectric.
+        rule.onAllNodesWithText("Show older rounds").onFirst().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        settle(400); sees("Round 1")
+    }
+
+    @Test fun aboutMeIsSaved() {
+        on("set_my_profile", "{}")
+        on("my_profile", """{"profile":{"id":"$ME","full_name":"Riya Patel","level":"Level 1","motto":"One bead at a time","favourite_practice":"flash"},"tier":{"name":"Silver"},"season_xp":620,"week_xp":240,
+            "week":{"from":"2026-12-14","to":"2026-12-20","rounds":6,"practice_days":3,"correct":45,"total":50},
+            "seasons":[{"season":"2026-11-01","tier":"Silver","xp":540,"level":"Level 1","level_rank":3,"level_size":12}]}""")
+        open(2600); model.playerPage(PlayerTab.Profile); settle()
+        sees("This week, for parents"); sees("Seasons")
+        shot("47-profile-extras")
+        rule.onAllNodesWithText("Edit my motto and favourite").onFirst().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        settle(); sees("Everyone in your class can see these.")
+        // The favourite comes pre-filled: choosing one beside a text field in a dialog never goes idle under Robolectric.
+        press("Save"); settle(400); sees("Riya Patel")
+        assertEquals("flash", FakeTrendz.calls.last { it.first == "set_my_profile" }.second.getString("p_favourite"))
+        assertEquals("One bead at a time", FakeTrendz.calls.last { it.first == "set_my_profile" }.second.getString("p_motto"))
+    }
+
+    @Test fun prizeShopAsksBeforeSpending() {
+        on("reward_shop", """{"can_request":true,"earned":900,"spent":100,"balance":800,"coins":240,
+            "items":[{"id":7,"name":"Sticker sheet","icon":"x","description":"A sheet of abacus stickers","cost":150,"stock":4,"currency":"coins"},
+                {"id":8,"name":"Water bottle","icon":"x","description":"","cost":1200,"stock":null,"currency":"xp"}],
+            "redemptions":[{"id":3,"name":"Pencil","cost":100,"currency":"xp","status":"requested","requested_at":"2026-12-10T10:00:00Z","note":null}]}""")
+        on("reward_request", """{"id":4,"balance":90,"currency":"coins"}""")
+        open(2000); model.playerPage(PlayerTab.Prizes); settle()
+        sees("Sticker sheet"); sees("400 XP to go"); sees("Waiting: collect it from your trainer")
+        shot("48-prize-shop")
+        tap("Get it"); sees("This spends 150 coins.")
+        assertTrue(FakeTrendz.calls.none { it.first == "reward_request" })
+        tap("Get it"); settle(400)
+        assertEquals(7L, FakeTrendz.calls.last { it.first == "reward_request" }.second.getLong("p_item"))
+    }
 
     @Test fun liveRace() {
         open()

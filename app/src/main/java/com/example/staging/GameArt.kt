@@ -56,6 +56,7 @@ private fun Glyph(icon: ImageVector, modifier: Modifier, tint: Color = LocalCont
 @Composable internal fun TrophyArt(modifier: Modifier = Modifier) = Glyph(Icons.Rounded.EmojiEvents, modifier, accent())
 @Composable internal fun FlagArt(modifier: Modifier = Modifier) = Glyph(Icons.Rounded.SportsScore, modifier)
 @Composable internal fun SwordsArt(modifier: Modifier = Modifier) = Glyph(Icons.Rounded.SportsMma, modifier)
+@Composable internal fun ClassArt(modifier: Modifier = Modifier) = Glyph(Icons.Rounded.School, modifier)
 @Composable internal fun ScrollArt(modifier: Modifier = Modifier) = Glyph(Icons.AutoMirrored.Rounded.Assignment, modifier)
 @Composable internal fun ChartArt(modifier: Modifier = Modifier) = Glyph(Icons.Rounded.BarChart, modifier)
 @Composable internal fun ShirtArt(modifier: Modifier = Modifier) = Glyph(Icons.Rounded.Checkroom, modifier)

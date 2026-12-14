@@ -56,7 +56,8 @@ internal fun ChallengePanel(model: StagingModel, info: JSONObject, board: JSONAr
         val playable = info.opt("available") == true && info.optJSONObject("attempt")?.let {
             it.field("submitted_at").isBlank() && it.field("started_at").isBlank()
         } != false
-        if (playable) GameButton({ model.openSite("Daily challenge", "/pages/basics-practice.html?challenge=1") }, Modifier.fillMaxWidth(),
+        val categoryId = info.optJSONObject("category")?.field("id").orEmpty()
+        if (playable && categoryId.isNotEmpty()) GameButton({ model.startChallenge(categoryId) }, Modifier.fillMaxWidth(),
             enabled = !model.busy, tone = Tone.Gold) { Text("Play today’s challenge") }
         if (info.opt("available") == true) {
             GameLink(if (open) "Hide today’s board" else if (rows.isEmpty()) "Today’s board" else "Today’s board · ${maxOf(rows.size, rows.maxOf { it.optInt("players") })} played",

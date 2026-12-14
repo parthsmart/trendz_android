@@ -74,7 +74,8 @@ internal fun StagingDuels(model: StagingModel = viewModel()) {
 
 /** True while a game or its result owns the whole screen: nothing scrolls and the keypad stays put. */
 internal fun StagingModel.onStage() = signedIn && when {
-    playerTab != null -> playerTab == PlayerTab.Weekly && trainingRun != null ||
+    playerTab != null -> playerTab == PlayerTab.Events && royale != null ||
+        playerTab == PlayerTab.Weekly && trainingRun != null ||
         playerTab == PlayerTab.Journey && (expedition != null || journeyResult != null)
     arena != null -> trainingRun != null && mainMenu == null
     rush != null -> true
@@ -86,6 +87,7 @@ internal fun StagingModel.scene(): Scene {
     val tab = playerTab
     return when {
         !signedIn -> Scene.Home
+        tab == PlayerTab.Events && royale != null -> Scene.Duel
         tab == PlayerTab.Weekly && trainingRun != null || tab == null && arena != null && mainRun != null -> Scene.Test
         tab == PlayerTab.Journey && (expedition != null || journeyResult != null) ->
             if ((expedition?.paper ?: journeyResult)?.field("kind") == "boss") Scene.Boss else Scene.Practice
@@ -105,10 +107,10 @@ internal fun GameShell(model: StagingModel) {
     LaunchedEffect(model.error, model.playerTab, model.trainingRun, model.arena, model.showRushSetup, model.mainRun, model.expedition, model.journeyResult) {
         scroll.scrollTo(0)
     }
-    LaunchedEffect(model.showInbox, model.social == null, model.selected, model.training, model.mainMenu) { scroll.scrollTo(0) }
+    LaunchedEffect(model.signedIn, model.showInbox, model.social == null, model.selected, model.training, model.mainMenu) { scroll.scrollTo(0) }
     val insets = if (tab == null) WindowInsets.safeDrawing
         else WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
-    CompositionLocalProvider(LocalContentColor provides Color.White) {
+    CompositionLocalProvider(LocalContentColor provides Color.White, LocalPhotos provides model::photo) {
         ProvideTextStyle(MaterialTheme.typography.bodyMedium) {
             Box(Modifier.fillMaxSize()) {
                 SceneBackdrop(scene, beads = model.signedIn && !model.onStage() && tab != GameTab.Play)

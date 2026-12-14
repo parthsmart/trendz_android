@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 
-internal enum class PlayerTab { Ranks, League, Badges, Profile, Store, Journey, Rewards, Weekly, Report, Notices, Account, Fees, Classes, Abacus }
+internal enum class PlayerTab { Ranks, League, Badges, Profile, Store, Journey, Rewards, Weekly, Report, Notices, Account, Fees, Classes, Abacus, Progress, ClassRace, Prizes, Calling, Simple, WeakSpots, Events }
 
 internal fun rankText(rank: Int, size: Int, level: String?): String {
     if (rank <= 0) return "Unranked"
@@ -70,6 +70,30 @@ internal fun PlayerScreen(model: StagingModel, tab: PlayerTab) {
         AccountScreen(model)
         return
     }
+    if (tab == PlayerTab.Events) {
+        EventsScreen(model)
+        return
+    }
+    if (tab == PlayerTab.Calling) {
+        CallingScreen(model)
+        return
+    }
+    if (tab == PlayerTab.Simple) {
+        SimpleScreen(model)
+        return
+    }
+    if (tab == PlayerTab.WeakSpots) {
+        WeakSpotsScreen(model)
+        return
+    }
+    if (tab == PlayerTab.Prizes) {
+        PrizeShopScreen(model)
+        return
+    }
+    if (tab == PlayerTab.Progress) {
+        ProgressScreen(model)
+        return
+    }
     if (tab == PlayerTab.Fees) {
         FeesScreen(model)
         return
@@ -95,23 +119,29 @@ internal fun PlayerScreen(model: StagingModel, tab: PlayerTab) {
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { why = friendlyError(e); failed = true }
     }
-    GameTitleBar(when (tab) { PlayerTab.Ranks -> "Leaderboard"; PlayerTab.League -> "My league"; PlayerTab.Badges -> "Badges"; else -> "Me" },
+    GameTitleBar(when (tab) { PlayerTab.Ranks -> "Leaderboard"; PlayerTab.League -> "My league"; PlayerTab.Badges -> "Badges"; PlayerTab.ClassRace -> "Class vs class"; else -> "Me" },
         refresh = { retry++ }, refreshEnabled = data != null || failed)
-    GameChoices(listOf(PlayerTab.Profile to "Me", PlayerTab.Badges to "Badges", PlayerTab.League to "League", PlayerTab.Ranks to "Ranks"), tab,
+    GameChoices(listOf(PlayerTab.Profile to "Me", PlayerTab.Badges to "Badges", PlayerTab.League to "League", PlayerTab.Ranks to "Ranks"),
+        if (tab == PlayerTab.ClassRace) PlayerTab.League else tab,
         tone = Tone.Brass) { model.playerPage(it) }
     if (tab == PlayerTab.Ranks) {
         GamePicker(boards.toList(), board, "Leaderboard") { board = it; period = "week" }
         if (board != "streak") GameChoices(listOf("week" to "Week", "month" to if (board == "xp") "Season" else "Month", "all" to "All time"), period) { period = it }
     }
+    if (tab == PlayerTab.League || tab == PlayerTab.ClassRace)
+        GameChoices(listOf(PlayerTab.League to "My league", PlayerTab.ClassRace to "Class vs class"), tab) { model.playerPage(it) }
+    if (tab == PlayerTab.ClassRace) GameChoices(listOf("week" to "This week", "month" to "This month"), period) { period = it }
     val current = data
     when {
         failed -> GameEmpty("This page didn’t load", if (why == OFFLINE_MESSAGE || why.isBlank()) "Tap refresh to try again." else why)
         current == null -> GameLoading()
-        tab == PlayerTab.Badges -> BadgeWall(current, model)
+        tab == PlayerTab.Badges -> BadgeWall(current)
         tab == PlayerTab.Profile -> {
-            PersonalProfile(current)
+            PersonalProfile(current) { PhotoControls(model, current) { retry++ } }
+            ProfileExtras(model, current) { retry++ }
             MoreForMe(model, current)
         }
+        tab == PlayerTab.ClassRace -> ClassRace(current)
         else -> Standings(current, tab == PlayerTab.League, model.dashboard?.level, board)
     }
 }
@@ -141,7 +171,7 @@ private fun Standings(data: JSONObject, league: Boolean, level: String?, board: 
 }
 
 @Composable
-private fun BadgeWall(data: JSONObject, model: StagingModel) {
+private fun BadgeWall(data: JSONObject) {
     val badges = data.optJSONArray("badges")?.records().orEmpty().sortedBy { it.field("earned_at").isBlank() }
     val earned = badges.count { it.field("earned_at").isNotBlank() }
     GamePanel(tone = Tone.Brass) {
@@ -153,6 +183,8 @@ private fun BadgeWall(data: JSONObject, model: StagingModel) {
             }
         }
     }
+    var shown by remember { androidx.compose.runtime.mutableStateOf<Certificate?>(null) }
+    shown?.let { CertificateDialog(it) { shown = null } }
     badges.chunked(2).forEach { pair ->
         Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             pair.forEach { badge ->
@@ -163,9 +195,7 @@ private fun BadgeWall(data: JSONObject, model: StagingModel) {
                     Text(badge.field("name"), style = MaterialTheme.typography.titleMedium)
                     Text(badge.field("description"), style = MaterialTheme.typography.bodySmall)
                     if (won) Text("Earned ${shortDay(date)}", color = Play.Leaf, style = MaterialTheme.typography.labelMedium)
-                    if (won && badge.field("category") in setOf("rank", "award", "league")) GameLink("Certificate", {
-                        model.openSite("Certificate", "/pages/certificate.html?badge=" + android.net.Uri.encode(badge.field("key")))
-                    }, enabled = !model.busy, color = Play.Sea)
+                    if (won && badge.field("category") in setOf("rank", "award", "league")) GameLink("Certificate", { shown = certificate(data, badge) }, color = Play.Sea)
                 }
             }
             if (pair.size == 1) Spacer(Modifier.weight(1f))
@@ -183,7 +213,7 @@ private fun Stat(value: String, label: String, modifier: Modifier, art: @Composa
 }
 
 @Composable
-private fun PersonalProfile(data: JSONObject) {
+private fun PersonalProfile(data: JSONObject, photo: @Composable () -> Unit) {
     val profile = data.optJSONObject("profile")
     if (profile == null) {
         GameEmpty("Your profile isn’t ready yet", "Tap refresh to try again.")
@@ -200,6 +230,7 @@ private fun PersonalProfile(data: JSONObject) {
         profile.field("motto").takeIf(String::isNotBlank)?.let { Text(it, style = MaterialTheme.typography.titleMedium) }
         Text(listOf(data.optJSONObject("tier")?.field("name").orEmpty(), "${data.optInt("season_xp")} season XP").filter(String::isNotBlank).joinToString(" · "))
     }
+    photo()
     val streak = data.optJSONObject("streak")
     Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Stat("${data.optInt("week_xp")}", "XP this week", Modifier.weight(1f).fillMaxHeight()) { BoltArt(it) }

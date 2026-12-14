@@ -324,6 +324,20 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { runCatching { refreshDashboard(force = true) } }
     }
 
+    internal suspend fun saveAboutMe(motto: String, favourite: String) =
+        requests.withLock { withContext(Dispatchers.IO) { service.saveAboutMe(motto, favourite) } }
+
+    internal suspend fun prizeShop() = requests.withLock { withContext(Dispatchers.IO) { service.prizeShop() } }
+
+    /** Asks or cancels, then reads the shop again so balances and stock are the server's own. */
+    internal suspend fun requestPrize(item: Long) =
+        requests.withLock { withContext(Dispatchers.IO) { service.requestPrize(item); service.prizeShop() } }
+
+    internal suspend fun cancelPrize(request: Long) =
+        requests.withLock { withContext(Dispatchers.IO) { service.cancelPrize(request); service.prizeShop() } }
+
+    internal suspend fun progress() = requests.withLock { withContext(Dispatchers.IO) { service.progress() } }
+
     internal suspend fun playerData(tab: PlayerTab, board: String, period: String) = requests.withLock {
         withContext(Dispatchers.IO) { service.playerData(tab, board, period) }
     }
@@ -340,11 +354,30 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
     internal var arenaSite by mutableStateOf<List<SiteGame>>(emptyList())
         private set
 
+    /** The teacher's practice rules, read with the Arena; the native games offer only what they allow. */
+    internal var practiceRules by mutableStateOf<JSONObject?>(null)
+        private set
+
+    /** True while a timed game on a page is running, so the bottom bar stays out of the way. */
+    internal var drilling by mutableStateOf(false)
+
+    internal suspend fun <T> call(work: DuelService.() -> T): T = requests.withLock { withContext(Dispatchers.IO) { service.work() } }
+
+    /** Every answered sum feeds the weak-spot drill; a lost log never interrupts practice. */
+    internal fun logSkills(source: String, answers: List<SkillAnswer>) {
+        if (answers.isEmpty()) return
+        val rows = org.json.JSONArray()
+        answers.take(300).forEach { rows.put(JSONObject().put("k", it.key).put("c", it.correct).put("ms", it.ms ?: JSONObject.NULL)) }
+        viewModelScope.launch { runCatching { call { skillLog(source, rows) } } }
+    }
+
     fun openArena() = task {
         val access = withContext(Dispatchers.IO) { service.practiceAccess() }
+        practiceRules = access.optJSONObject("settings")
         arenaSite = withContext(Dispatchers.IO) {
-            siteGames(access, service.featureAllowed("oral_rounds"),
-                listOf("battle_royale", "tournaments", "ghost_race").any(service::featureAllowed), service.featureAllowed("leagues"))
+            val events = LiveEvent.entries.filter { service.featureAllowed(it.flag) }
+            liveEvents = events
+            siteGames(access, service.featureAllowed("oral_rounds"), events.isNotEmpty(), service.featureAllowed("leagues"))
         }
         arena = practiceModes(access)
     }
@@ -481,6 +514,17 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
         openPurse()
     }
 
+    /** The one-try daily challenge: an ordinary timed round the server marks as today's challenge. */
+    internal fun startChallenge(categoryId: String) = task {
+        if (trainingRun != null) return@task
+        val config = TrainingConfig(flash = false, key = categoryId, seconds = 60, challenge = true)
+        val data = withContext(Dispatchers.IO) { service.beginTraining(config) }
+        trainingRun = TrainingRun(config, data, SystemClock.elapsedRealtime())
+        training = TrainingOptions(PracticeMode.Basics, emptyMap())
+        arena = emptyList()
+        openPurse()
+    }
+
     /** Starts a fresh round with the same settings. */
     internal fun replayTraining() = task {
         val old = trainingRun ?: return@task
@@ -539,6 +583,14 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
     fun backTraining() {
         if (busy) return
         error = ""
+        if (trainingRun?.config?.challenge == true) {
+            trainingRun = null
+            training = null
+            arena = null
+            // Home shows today's score and no second try.
+            task { showDashboard(withContext(Dispatchers.IO) { service.studentHome() }) }
+            return
+        }
         if (trainingRun?.config?.assignment != null) {
             training = null
             arena = null
@@ -710,11 +762,52 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun openFriends() = task { loadFriends() }
+    /** True when Friends was opened from "My class", which starts on the class news. */
+    var classFirst by mutableStateOf(false)
+        private set
+
+    fun openFriends() = task { classFirst = false; loadFriends() }
+    fun openClass() = task { classFirst = true; loadFriends() }
+
+    internal suspend fun classFeed() = requests.withLock { withContext(Dispatchers.IO) { service.classFeed() } }
+    internal suspend fun react(item: String, reaction: String) =
+        requests.withLock { withContext(Dispatchers.IO) { service.react(item, reaction) } }
+    internal suspend fun reportClassmate(classmate: String, item: String, reason: String) =
+        requests.withLock { withContext(Dispatchers.IO) { service.report(classmate, item, reason) } }
+    internal suspend fun blockClassmate(classmate: String) =
+        requests.withLock { withContext(Dispatchers.IO) { service.block(classmate) }; loadFriends() }
     fun closeFriends() {
         if (busy) return
         social = null
         error = ""
+    }
+
+    fun unfriend(id: String) = task {
+        withContext(Dispatchers.IO) { service.unfriend(id) }
+        loadFriends()
+    }
+
+    fun block(id: String) = task {
+        withContext(Dispatchers.IO) { service.block(id) }
+        loadFriends()
+    }
+
+    fun unblock(id: String) = task {
+        withContext(Dispatchers.IO) { service.unblock(id) }
+        loadFriends()
+    }
+
+    /** A classmate's or your own uploaded photo. Reads run side by side, so a list of faces doesn't queue. */
+    internal suspend fun photo(path: String): ByteArray = withContext(Dispatchers.IO) { service.photo(path) }
+
+    fun shareMoments(on: Boolean) = task {
+        withContext(Dispatchers.IO) { service.shareMoments(on) }
+        loadFriends()
+    }
+
+    fun hideMoment(id: Long, hidden: Boolean) = task {
+        withContext(Dispatchers.IO) { service.hideMoment(id, hidden) }
+        loadFriends()
     }
 
     fun friendAction(action: FriendAction, id: String) = task {
@@ -771,6 +864,53 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    internal var liveEvents by mutableStateOf<List<LiveEvent>>(emptyList())
+    internal var eventTab by mutableStateOf<LiveEvent?>(null)
+    internal var openTournament by mutableStateOf<String?>(null)
+    internal var royale by mutableStateOf<RoyaleGame?>(null)
+        private set
+    internal var autoOpened = ""
+    internal val enteredDuels = mutableSetOf<String>()
+    internal val leftRoyales = mutableSetOf<String>()
+
+    /** Where Back goes after a race that was started from a page. */
+    private var raceReturn: PlayerTab? = null
+
+    private fun raceFromEvents(id: String) {
+        raceReturn = PlayerTab.Events
+        showInbox = false
+        arena = null
+        training = null
+        mainMenu = null
+        playerTab = null
+        enterLive(id)
+    }
+
+    internal fun raceGhost(target: String) = task {
+        raceFromEvents(withContext(Dispatchers.IO) { service.ghostRace(target) })
+    }
+
+    internal fun enterTournamentDuel(id: String) {
+        if (id.isBlank() || live != null) return
+        enteredDuels += id
+        raceFromEvents(id)
+    }
+
+    internal fun openRoyale(id: String) {
+        leftRoyales -= id
+        royale = RoyaleGame(id, this)
+    }
+
+    internal fun joinRoyale(again: Boolean = false) = task {
+        if (again) royale?.let { leftRoyales += it.id }
+        openRoyale(withContext(Dispatchers.IO) { service.royaleJoin() })
+    }
+
+    internal fun closeRoyale() {
+        royale?.let { leftRoyales += it.id }
+        royale = null
+    }
+
     private fun enterLive(id: String) {
         lobby = null
         live = LiveRace(service, requests, id)
@@ -797,6 +937,8 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
     fun exitRace() {
         val race = live ?: return
         live = null
+        raceReturn?.let { playerPage(it) }
+        raceReturn = null
         if (race.id == null) task { withContext(Dispatchers.IO) { service.leaveQueue() } }
     }
 
@@ -858,6 +1000,13 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
 
     fun home() = task { challengeOptions = null; sentMessage = ""; selected = null; resultRow = null; result = ""; loadInbox() }
     fun signOut() = task {
+        royale = null
+        openTournament = null
+        eventTab = null
+        raceReturn = null
+        autoOpened = ""
+        enteredDuels.clear()
+        leftRoyales.clear()
         notices = emptyList()
         noticeError = false
         linkedDetail = null

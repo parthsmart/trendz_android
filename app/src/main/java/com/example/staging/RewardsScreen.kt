@@ -160,6 +160,7 @@ internal fun RewardsScreen(model: StagingModel) {
             }
         }
     }
+    GameButton({ model.openPage(PlayerTab.Prizes) }, Modifier.fillMaxWidth(), !model.busy, Tone.Paper) { Text("Prize shop at your centre") }
 }
 
 /** A chest that is ready rattles now and then. */

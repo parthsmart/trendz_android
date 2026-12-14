@@ -36,7 +36,7 @@ internal fun trainingChoices(mode: PracticeMode, rule: JSONObject, rows: JSONArr
 
 internal data class TrainingConfig(val flash: Boolean, val key: String, val seconds: Int = 60,
     val digits: Int = 1, val count: Int = 10, val speed: Int = 1000, val elements: Boolean = false,
-    val memory: Boolean = false, val assignment: Assignment? = null) {
+    val memory: Boolean = false, val assignment: Assignment? = null, val challenge: Boolean = false) {
     val worksheet get() = elements || memory
     val module get() = if (memory) key.substringBefore(':') else ""
     fun payload(): JSONObject = basePayload().also { body ->
@@ -50,7 +50,7 @@ internal data class TrainingConfig(val flash: Boolean, val key: String, val seco
     else if (memory) memoryStart(key)
     else if (elements) JSONObject().put("action", "start").put("drill", key)
     else JSONObject().put("action", "start").put("kind", "basics").put("category_id", key)
-        .put("mode", "timed").put("seconds", seconds)
+        .put("mode", "timed").put("seconds", seconds).apply { if (challenge) put("challenge", true) }
 }
 
 internal class TrainingRun(val config: TrainingConfig, val data: JSONObject, created: Long) {

@@ -32,6 +32,7 @@ internal fun MainRoundScreen(model: StagingModel, menu: MainMenu) {
         MainPlayer(model, run)
         return
     }
+    menu.custom?.let { CustomSetScreen(model, menu, it); return }
     BackHandler { model.closeMain() }
     GameTitleBar("Jr. MCWC", model::closeMain, !model.busy)
     val group = when (val key = menu.data.optString("group_key")) {
@@ -79,6 +80,9 @@ internal fun MainRoundScreen(model: StagingModel, menu: MainMenu) {
                 GameButton({ model.beginMain(null, attempt.getString("id")) }, enabled = !model.busy, tone = Tone.Sea) { Text("Continue") }
             }
         }
+    }
+    if (menu.ready && menu.choices.isNotEmpty()) GameButton({ menu.custom = CustomSet() }, Modifier.fillMaxWidth(), enabled = !model.busy, tone = Tone.Sand) {
+        Text("Build a practice set")
     }
     GameLink("History and more options", { model.practice(PracticeMode.Main) }, enabled = !model.busy)
 }

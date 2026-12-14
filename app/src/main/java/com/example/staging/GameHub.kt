@@ -38,17 +38,21 @@ internal enum class GameTab(val label: String) {
 /** Which bottom tab is showing, or null when a game, test or detail screen has the whole screen. */
 internal fun currentGameTab(s: HubState): GameTab? {
     if (!s.signedIn || s.inGame) return null
+    if (s.playerTab == PlayerTab.Calling || s.playerTab == PlayerTab.Simple) return if (s.drilling) null else GameTab.Arena
+    if (s.playerTab == PlayerTab.Events) return GameTab.Arena
+    if (s.playerTab == PlayerTab.WeakSpots) return if (s.drilling) null else GameTab.Me
     return when {
         s.arenaOpen -> if (s.arenaDetail) null else GameTab.Arena
         s.playerTab == null -> if (s.otherScreen) null else GameTab.Play
         s.playerTab == PlayerTab.Journey -> if (s.journeyBusy) null else GameTab.Journey
         s.playerTab == PlayerTab.Rewards -> if (s.revealing) null else GameTab.Rewards
+        s.playerTab == PlayerTab.Prizes -> GameTab.Rewards
         s.playerTab in meTabs -> GameTab.Me
         else -> null
     }
 }
 
-private val meTabs = setOf(PlayerTab.Ranks, PlayerTab.League, PlayerTab.Badges, PlayerTab.Profile)
+private val meTabs = setOf(PlayerTab.Ranks, PlayerTab.League, PlayerTab.Badges, PlayerTab.Profile, PlayerTab.ClassRace)
 
 /** A plain snapshot of the model, so the tab rules can be unit tested. */
 internal data class HubState(
@@ -60,18 +64,20 @@ internal data class HubState(
     val otherScreen: Boolean = false,
     val journeyBusy: Boolean = false,
     val revealing: Boolean = false,
+    val drilling: Boolean = false,
 )
 
 internal fun StagingModel.hubState() = HubState(
     signedIn = signedIn,
     inGame = practice != null || round != null || live != null || rush != null || showRushSetup ||
-        trainingRun != null || mainRun != null || expedition != null,
+        trainingRun != null || mainRun != null || expedition != null || royale != null || mainMenu?.custom?.running == true,
     arenaOpen = arena != null,
     arenaDetail = training != null || mainMenu != null,
     playerTab = playerTab,
     otherScreen = selected != null || result.isNotBlank() || challengeOptions != null || social != null || showInbox,
     journeyBusy = journeyResult != null,
     revealing = reveal != null,
+    drilling = drilling,
 )
 
 @Composable

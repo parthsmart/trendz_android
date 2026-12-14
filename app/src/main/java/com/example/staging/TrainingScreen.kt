@@ -42,7 +42,7 @@ internal fun TrainingScreen(model: StagingModel, options: TrainingOptions) {
         if (run != null && run.result == null && !empty) confirm = true else model.backTraining()
     }
     BackHandler { leave() }
-    if (confirm) GameConfirm("Leave this round?", "Unsaved answers will be lost.", "Leave", "Keep playing", model::backTraining, { confirm = false }, !model.busy)
+    if (confirm) GameConfirm("Leave this round?", if (run?.config?.challenge == true) "You get one try a day. Leaving now uses it up." else "Unsaved answers will be lost.", "Leave", "Keep playing", model::backTraining, { confirm = false }, !model.busy)
     if (run != null) {
         TrainingPlayer(model, run) { leave() }
         return
@@ -121,7 +121,7 @@ internal fun TrainingPlayer(model: StagingModel, run: TrainingRun, leave: () -> 
                 model.busy -> "Saving your round…"
                 else -> "Your round hasn’t been saved yet."
             }, style = MaterialTheme.typography.headlineSmall, align = TextAlign.Center)
-            if (empty) { if (model.playerTab != PlayerTab.Weekly) GameButton(model::replayTraining, enabled = !model.busy, big = true) { Text("Try again") } }
+            if (empty) { if (model.playerTab != PlayerTab.Weekly && !run.config.challenge) GameButton(model::replayTraining, enabled = !model.busy, big = true) { Text("Try again") } }
             else if (!model.busy) GameButton(model::finishTraining, big = true) { Text("Retry save") }
             if (!model.busy) GameLink("Leave", leave)
         }
@@ -185,6 +185,10 @@ private fun TrainingResult(model: StagingModel, run: TrainingRun, result: JSONOb
         if (run.config.assignment?.homework == true && result.opt("saved") != false) {
             if (run.credited) GamePanel(tone = Tone.Leaf) { Text("Homework credited", style = MaterialTheme.typography.titleMedium) }
             else if (!model.busy) GameButton(model::retryCredit, Modifier.fillMaxWidth(), tone = Tone.Gold) { Text("Retry homework credit") }
+        }
+        if (run.config.challenge) {
+            GameButton(model::backTraining, Modifier.fillMaxWidth(), enabled = !model.busy, big = true) { Text("Back to Home") }
+            return@ResultStage
         }
         val task = run.config.assignment
         val next = model.dashboard?.nextUp()?.takeIf { task != null && it.id != task.id }
