@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 
-internal enum class PlayerTab { Ranks, League, Badges, Profile, Store, Journey, Rewards, Weekly, Report, Notices, Account, Fees, Classes, Abacus, Progress, ClassRace, Prizes }
+internal enum class PlayerTab { Ranks, League, Badges, Profile, Store, Journey, Rewards, Weekly, Report, Notices, Account, Fees, Classes, Abacus, Progress, ClassRace, Prizes, Calling, Simple, WeakSpots }
 
 internal fun rankText(rank: Int, size: Int, level: String?): String {
     if (rank <= 0) return "Unranked"
@@ -68,6 +68,18 @@ internal fun PlayerScreen(model: StagingModel, tab: PlayerTab) {
     }
     if (tab == PlayerTab.Account) {
         AccountScreen(model)
+        return
+    }
+    if (tab == PlayerTab.Calling) {
+        CallingScreen(model)
+        return
+    }
+    if (tab == PlayerTab.Simple) {
+        SimpleScreen(model)
+        return
+    }
+    if (tab == PlayerTab.WeakSpots) {
+        WeakSpotsScreen(model)
         return
     }
     if (tab == PlayerTab.Prizes) {

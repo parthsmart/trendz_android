@@ -38,6 +38,8 @@ internal enum class GameTab(val label: String) {
 /** Which bottom tab is showing, or null when a game, test or detail screen has the whole screen. */
 internal fun currentGameTab(s: HubState): GameTab? {
     if (!s.signedIn || s.inGame) return null
+    if (s.playerTab == PlayerTab.Calling || s.playerTab == PlayerTab.Simple) return if (s.drilling) null else GameTab.Arena
+    if (s.playerTab == PlayerTab.WeakSpots) return if (s.drilling) null else GameTab.Me
     return when {
         s.arenaOpen -> if (s.arenaDetail) null else GameTab.Arena
         s.playerTab == null -> if (s.otherScreen) null else GameTab.Play
@@ -61,6 +63,7 @@ internal data class HubState(
     val otherScreen: Boolean = false,
     val journeyBusy: Boolean = false,
     val revealing: Boolean = false,
+    val drilling: Boolean = false,
 )
 
 internal fun StagingModel.hubState() = HubState(
@@ -73,6 +76,7 @@ internal fun StagingModel.hubState() = HubState(
     otherScreen = selected != null || result.isNotBlank() || challengeOptions != null || social != null || showInbox,
     journeyBusy = journeyResult != null,
     revealing = reveal != null,
+    drilling = drilling,
 )
 
 @Composable

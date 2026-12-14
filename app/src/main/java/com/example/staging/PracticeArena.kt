@@ -51,7 +51,7 @@ internal fun practiceModes(access: JSONObject): List<PracticeMode> {
     }
 }
 
-/** Website practice pages the app opens as they are: their grading and sounds live on the server and the page. */
+/** The other games the website offers. Those without a native screen yet open its page inside the app. */
 internal enum class SiteGame(val title: String, val hint: String, val path: String) {
     Calling("Calling Rounds", "Listen to the numbers and answer", "/pages/oral-rounds.html"),
     Simple("Simple", "Quick sums, one step at a time", "/pages/simple.html"),
@@ -187,7 +187,15 @@ internal fun SiteGameTiles(model: StagingModel) {
     GameHeading("More games")
     model.arenaSite.forEach { game ->
         GamePanel(tone = when (game) { SiteGame.Calling -> Tone.Gold; SiteGame.Simple -> Tone.Paper; SiteGame.Events -> Tone.Bead; SiteGame.Classes -> Tone.Sea },
-            onClick = { if (game == SiteGame.Classes) model.openPage(PlayerTab.ClassRace) else model.openSite(game.title, game.path) },
+            onClick = {
+                when (game) {
+                    SiteGame.Classes -> model.openPage(PlayerTab.ClassRace)
+                    // These two keep the Arena underneath, so Back returns to it at once.
+                    SiteGame.Calling -> model.playerPage(PlayerTab.Calling)
+                    SiteGame.Simple -> model.playerPage(PlayerTab.Simple)
+                    else -> model.openSite(game.title, game.path)
+                }
+            },
             enabled = !model.busy) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Icon(when (game) {

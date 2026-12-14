@@ -185,7 +185,7 @@ internal fun MoreForMe(model: StagingModel, flags: JSONObject) {
             model.playerPage(PlayerTab.Progress)
         }
         if (flags.optBoolean("skills_on")) MoreRow(Icons.Rounded.Healing, "Fix my weak spots", "Short drills on what you miss most", !model.busy) {
-            model.openSite("Fix my weak spots", "/pages/skills.html")
+            model.playerPage(PlayerTab.WeakSpots)
         }
         MoreRow(Icons.Rounded.Videocam, "Live classes", "Join your teacher’s class", !model.busy) { model.playerPage(PlayerTab.Classes) }
         if (feesOn) MoreRow(Icons.Rounded.CurrencyRupee, "Fees", "See if your fee is paid", !model.busy) { model.playerPage(PlayerTab.Fees) }

@@ -203,6 +203,90 @@ class StudentScreensTest {
     }
     private fun sees(text: String) = assertTrue("\"$text\" is not on screen", rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty())
 
+    private fun sent(key: String) = synchronized(FakeTrendz.calls) { FakeTrendz.calls.filter { it.first == key }.map { it.second } }
+    private fun tagged(tag: String) = rule.onNodeWithTag(tag, true).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString("")
+    private fun type(answer: Long) = "$answer".forEach { press("$it") }
+    private fun solve(question: String): Long {
+        Regex("(\\d+) ([×÷]) (\\d+)").matchEntire(question)?.destructured?.let { (a, op, b) -> return if (op == "×") a.toLong() * b.toLong() else a.toLong() / b.toLong() }
+        return Regex("[+−]?\\s*\\d+").findAll(question).sumOf { it.value.filterNot(Char::isWhitespace).replace('−', '-').toLong() }
+    }
+
+    @Test fun simplePracticeSavesARound() {
+        on("simple_practice_results", """[{"id":"r1","activity_key":"table_7","source":"offline","correct":9,"total":10,"time_seconds":75,"practiced_on":"2026-12-13"}]""")
+        on("simple_practice_log", "{}")
+        on("skill_log", "1")
+        open(2300)
+        model.openArena(); settle()
+        press("Simple")
+        sees("My results"); shot("70-simple-setup")
+        press("Start")
+        type(solve(tagged("simple_question")))
+        shot("71-simple-question")
+        press("GO")
+        press("Skip")
+        press("Finish now")
+        sees("1 / 2 correct"); sees("Saved to your results."); shot("72-simple-done")
+        val saved = sent("simple_practice_log").single()
+        assertEquals("online", saved.getString("p_source"))
+        assertEquals(1, saved.getInt("p_correct"))
+        assertEquals(2, saved.getInt("p_total"))
+        assertEquals(2, sent("skill_log").single().getJSONArray("p_items").length())
+    }
+
+    @Test fun callingRoundMarksTheAnswer() {
+        open(2300)
+        model.openArena(); settle()
+        press("Calling Rounds")
+        sees("Pause between numbers"); shot("73-calling-setup")
+        press("Start calling")
+        press("Type my answer")
+        press("1"); press("GO")
+        sees("0 / 1 correct"); sees("Not this time"); shot("74-calling-marked")
+        press("Next question")
+        press("Type my answer")
+        sees("Say it again")
+    }
+
+    @Test fun weakSpotDrillMovesBoxes() {
+        on("skill_stats", """{"level":"Level 1","today":"2026-12-14","skills":[{"skill_key":"mul:1x1:7x8","attempts":6,"accuracy":0.5,"median_ms":5000}],"srs":[],"trend":[]}""")
+        on("skill_log", "1")
+        on("skill_drill_finish", """{"boxes":1,"xp":15}""")
+        open(2300)
+        model.playerPage(PlayerTab.WeakSpots); settle()
+        sees("7 × 8 family"); shot("75-weak-spots")
+        press("Start the drill")
+        type(solve(tagged("drill_question")))
+        press("GO")
+        press("Finish now")
+        sees("1 / 1 correct"); sees("+15 XP"); shot("76-weak-spots-done")
+        val finish = sent("skill_drill_finish").single()
+        assertEquals(1, finish.getInt("p_correct"))
+        assertEquals("mul:1x1:7x8", finish.getJSONArray("p_boxes").getJSONObject(0).getString("k"))
+    }
+
+    @Test fun dailyChallengePlaysInTheApp() {
+        on("drill:challenge_info", """{"available":true,"day":"2026-12-14","seconds":60,"category":{"id":"c1","name":"Add and subtract"},"attempt":null}""")
+        on("daily_challenge_board", "[]")
+        open(2300)
+        press("Play today’s challenge")
+        val start = sent("drill:start").single()
+        assertTrue(start.getBoolean("challenge"))
+        assertEquals("c1", start.getString("category_id"))
+        settle(3500)
+        sees("48"); shot("77-challenge-question")
+        "158".forEach { tap("$it") }
+        tap("GO")
+        settle(61_000)
+        sees("Round saved."); shot("78-challenge-result")
+        assertTrue(rule.onAllNodesWithText("Play again").fetchSemanticsNodes().isEmpty())
+        on("drill:challenge_info", """{"available":true,"day":"2026-12-14","seconds":60,"category":{"id":"c1","name":"Add and subtract"},"attempt":{"started_at":"2026-12-14T10:00:00Z","submitted_at":"2026-12-14T10:01:00Z","correct":1,"total":1}}""")
+        press("Back to Home")
+        assertNull(model.trainingRun)
+        assertNull(model.arena)
+        sees("you scored 1/1")
+        assertTrue(rule.onAllNodesWithText("Play today’s challenge").fetchSemanticsNodes().isEmpty())
+    }
+
     @Test fun signIn() { open(signedIn = false); sees("Student sign-in"); shot("01-signin") }
 
     @Test fun home() { open(); sees("Flash numbers"); shot("02-home") }

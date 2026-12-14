@@ -354,8 +354,26 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
     internal var arenaSite by mutableStateOf<List<SiteGame>>(emptyList())
         private set
 
+    /** The teacher's practice rules, read with the Arena; the native games offer only what they allow. */
+    internal var practiceRules by mutableStateOf<JSONObject?>(null)
+        private set
+
+    /** True while a timed game on a page is running, so the bottom bar stays out of the way. */
+    internal var drilling by mutableStateOf(false)
+
+    internal suspend fun <T> call(work: DuelService.() -> T): T = requests.withLock { withContext(Dispatchers.IO) { service.work() } }
+
+    /** Every answered sum feeds the weak-spot drill; a lost log never interrupts practice. */
+    internal fun logSkills(source: String, answers: List<SkillAnswer>) {
+        if (answers.isEmpty()) return
+        val rows = org.json.JSONArray()
+        answers.take(300).forEach { rows.put(JSONObject().put("k", it.key).put("c", it.correct).put("ms", it.ms ?: JSONObject.NULL)) }
+        viewModelScope.launch { runCatching { call { skillLog(source, rows) } } }
+    }
+
     fun openArena() = task {
         val access = withContext(Dispatchers.IO) { service.practiceAccess() }
+        practiceRules = access.optJSONObject("settings")
         arenaSite = withContext(Dispatchers.IO) {
             siteGames(access, service.featureAllowed("oral_rounds"),
                 listOf("battle_royale", "tournaments", "ghost_race").any(service::featureAllowed), service.featureAllowed("leagues"))
@@ -495,6 +513,17 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
         openPurse()
     }
 
+    /** The one-try daily challenge: an ordinary timed round the server marks as today's challenge. */
+    internal fun startChallenge(categoryId: String) = task {
+        if (trainingRun != null) return@task
+        val config = TrainingConfig(flash = false, key = categoryId, seconds = 60, challenge = true)
+        val data = withContext(Dispatchers.IO) { service.beginTraining(config) }
+        trainingRun = TrainingRun(config, data, SystemClock.elapsedRealtime())
+        training = TrainingOptions(PracticeMode.Basics, emptyMap())
+        arena = emptyList()
+        openPurse()
+    }
+
     /** Starts a fresh round with the same settings. */
     internal fun replayTraining() = task {
         val old = trainingRun ?: return@task
@@ -553,6 +582,14 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
     fun backTraining() {
         if (busy) return
         error = ""
+        if (trainingRun?.config?.challenge == true) {
+            trainingRun = null
+            training = null
+            arena = null
+            // Home shows today's score and no second try.
+            task { showDashboard(withContext(Dispatchers.IO) { service.studentHome() }) }
+            return
+        }
         if (trainingRun?.config?.assignment != null) {
             training = null
             arena = null

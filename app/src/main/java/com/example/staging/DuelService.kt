@@ -317,6 +317,28 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
         authorized("$project/rest/v1/rpc/reward_request", JSONObject().put("p_item", item))
     }
 
+    fun skillStats() = JSONObject(authorized("$project/rest/v1/rpc/skill_stats",
+        JSONObject().put("p_student", JSONObject.NULL).put("p_days", 56)))
+
+    fun skillLog(source: String, rows: JSONArray) {
+        authorized("$project/rest/v1/rpc/skill_log", JSONObject().put("p_source", source).put("p_items", rows))
+    }
+
+    fun skillFinish(boxes: JSONArray, correct: Int, total: Int, seconds: Int): Int = JSONObject(authorized("$project/rest/v1/rpc/skill_drill_finish",
+        JSONObject().put("p_boxes", boxes).put("p_correct", correct).put("p_total", total).put("p_seconds", seconds))).optInt("xp")
+
+    fun simpleRows() = JSONArray(authorized("$project/rest/v1/simple_practice_results" +
+        "?select=id,activity_key,source,correct,total,time_seconds,practiced_on,created_at&student_id=eq.$studentId&order=created_at.desc&limit=200", null)).records()
+
+    fun simpleSave(activity: String, source: String, correct: Int, total: Int, seconds: Int?, day: String) {
+        authorized("$project/rest/v1/rpc/simple_practice_log", JSONObject().put("p_activity_key", activity).put("p_source", source)
+            .put("p_correct", correct).put("p_total", total).put("p_time_seconds", seconds ?: JSONObject.NULL).put("p_practiced_on", day))
+    }
+
+    fun simpleDelete(id: String) {
+        authorized("$project/rest/v1/rpc/simple_practice_delete", JSONObject().put("p_id", id))
+    }
+
     fun cancelPrize(request: Long) {
         authorized("$project/rest/v1/rpc/reward_cancel", JSONObject().put("p_id", request))
     }
