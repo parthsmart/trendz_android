@@ -25,6 +25,8 @@ internal class MainMenu(val data: JSONObject, rule: JSONObject) {
             (if (it.optString("mode") == "flat") full else it.optString("category_key") in choices)
     }
     fun title(key: String) = labels[key]?.takeIf { it.isNotBlank() } ?: key.replace('_', ' ').replaceFirstChar { it.uppercase() }
+    /** The practice set being built or solved; it goes when this menu does. */
+    var custom by mutableStateOf<CustomSet?>(null)
     var pendingId by mutableStateOf<String?>(null)
     var requestId = UUID.randomUUID().toString()
     private var requested: String? = null

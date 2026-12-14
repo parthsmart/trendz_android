@@ -70,7 +70,7 @@ internal data class HubState(
 internal fun StagingModel.hubState() = HubState(
     signedIn = signedIn,
     inGame = practice != null || round != null || live != null || rush != null || showRushSetup ||
-        trainingRun != null || mainRun != null || expedition != null || royale != null,
+        trainingRun != null || mainRun != null || expedition != null || royale != null || mainMenu?.custom?.running == true,
     arenaOpen = arena != null,
     arenaDetail = training != null || mainMenu != null,
     playerTab = playerTab,

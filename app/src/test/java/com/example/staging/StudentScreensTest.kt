@@ -1,5 +1,6 @@
 package com.example.staging
 
+import androidx.compose.ui.test.performSemanticsAction
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -367,6 +368,25 @@ class StudentScreensTest {
         press("Leave")
         assertNull(model.royale)
         assertEquals(PlayerTab.Events, model.playerTab)
+    }
+
+    @Test fun buildsAndChecksAPracticeSet() {
+        on("jmcwc:status", """{"assigned":true,"paper_available":true,"group_key":"junior1","categories":[{"key":"add","label":"Addition"}],"paper":{"sections":[{"category_key":"add"}]},"attempts":[]}""")
+        on("jmcwc:custom_options", """{"max_per_sheet":20,"max_questions":150,"categories":[{"category_key":"add","official_questions":10}]}""")
+        on("jmcwc:custom_create", """{"custom_set":{"token":"sealed","questions":[{"id":"q1","category_key":"add","prompt":"123 + 456 =","input":{"type":"integer","placeholder":"Enter integer"}}]}}""")
+        on("jmcwc:custom_grade", """{"custom_result":{"score":{"marks":0,"max_marks":3,"wrong":1},"review":[{"id":"q1","category_key":"add","prompt":"123 + 456 =","student_answer":"578","verdict":"wrong","expected":"579","explanation":""}]}}""")
+        open(2300)
+        model.openArena(); settle(); model.openMain(); settle()
+        press("Build a practice set")
+        sees("Addition"); press("+"); shot("84-custom-builder")
+        press("Start set")
+        val request = sent("jmcwc:custom_create").single()
+        assertEquals("easy", request.getString("difficulty"))
+        assertEquals(6, request.getJSONArray("sheets").getJSONObject(0).getInt("count"))
+        sees("123 + 456 ="); rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetText) { it(androidx.compose.ui.text.AnnotatedString("578")) }; settle(); shot("85-custom-question")
+        press("Check my answers"); press("Check")
+        assertEquals("578", sent("jmcwc:custom_grade").single().getJSONObject("answers").getString("q1"))
+        sees("Answer: 579"); shot("86-custom-result")
     }
 
     @Test fun signIn() { open(signedIn = false); sees("Student sign-in"); shot("01-signin") }
