@@ -186,11 +186,14 @@ fun DuelInvitationScreen(
 }
 
 @Composable
-private fun MatchupIntroCard(
+internal fun MatchupIntroCard(
     challengerName: String,
     challengerTag: String,
     completedLabel: String,
-    studentName: String
+    studentName: String,
+    opponentAvatar: Int? = R.drawable.img_avatar_riya,
+    studentAvatar: Int? = R.drawable.img_avatar_aarav,
+    opponentStatus: String = stringResource(R.string.invite_challenger_status)
 ) {
     val heroBg = TrendzTheme.colors.heroBannerBg
     val gold = TrendzTheme.colors.heroBannerAccent
@@ -235,8 +238,8 @@ private fun MatchupIntroCard(
                     modifier = Modifier.weight(1f)
                 ) {
                     AvatarBadge(
-                        drawableRes = R.drawable.img_avatar_riya,
-                        contentDescription = stringResource(R.string.cd_riya_avatar),
+                        drawableRes = opponentAvatar,
+                        contentDescription = challengerName,
                         ringColor = gold,
                         size = 68.dp
                     )
@@ -275,8 +278,8 @@ private fun MatchupIntroCard(
                     modifier = Modifier.weight(1f)
                 ) {
                     AvatarBadge(
-                        drawableRes = R.drawable.img_avatar_aarav,
-                        contentDescription = stringResource(R.string.cd_student_avatar),
+                        drawableRes = studentAvatar,
+                        contentDescription = studentName,
                         ringColor = MaterialTheme.colorScheme.primary,
                         size = 68.dp
                     )
@@ -317,7 +320,7 @@ private fun MatchupIntroCard(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "${challengerName}: ${stringResource(R.string.invite_challenger_status)}",
+                        text = "$challengerName: $opponentStatus",
                         style = MaterialTheme.typography.bodySmall,
                         color = Color.White.copy(alpha = 0.92f)
                     )

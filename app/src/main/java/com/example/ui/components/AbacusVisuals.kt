@@ -265,12 +265,18 @@ fun WinCelebrationBurst(
 
 @Composable
 fun AvatarBadge(
-    @DrawableRes drawableRes: Int,
+    @DrawableRes drawableRes: Int?,
     contentDescription: String,
     ringColor: Color,
     size: Dp = 56.dp,
     modifier: Modifier = Modifier
 ) {
+    if (drawableRes == null) {
+        Box(modifier.size(size).border(2.dp, ringColor, CircleShape), contentAlignment = Alignment.Center) {
+            Text(contentDescription.take(1).uppercase(), color = ringColor, style = MaterialTheme.typography.titleLarge)
+        }
+        return
+    }
     Image(
         painter = painterResource(id = drawableRes),
         contentDescription = contentDescription,

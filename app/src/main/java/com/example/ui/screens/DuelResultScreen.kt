@@ -403,9 +403,9 @@ private fun OfficialScorecardCard(result: DuelResult) {
 }
 
 @Composable
-private fun ScorecardPlayerColumn(
+internal fun ScorecardPlayerColumn(
     playerName: String,
-    avatarRes: Int,
+    avatarRes: Int?,
     avatarCd: String,
     correct: Int,
     total: Int,

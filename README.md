@@ -102,3 +102,13 @@ Focused unit and Robolectric tests live under `app/src/test/java/com/example/`:
 - `DuelScoringEngineTest.kt` — Scoring accuracy, win/loss by score, tie-breaking by completion time, exact draws, and deduplication of duplicate question records.
 - `TrendzViewModelTest.kt` — Empty-answer guard, rapid double-tap / duplicate submission protection, timer start discipline, `SavedStateHandle` rotation/process restoration, app-switch lifecycle pause/resume, and post-round Home state + fresh replay generation.
 - `TrendzDuelFlowRobolectricTest.kt` — End-to-end Compose UI flow across all 4 screens in Robolectric.
+## Staging Android pilot
+
+Build `gradlew.bat :app:assembleStaging` for the native, server-backed play-later Duel pilot. The debug build still opens the four-screen fictional demo. The staging APK installs alongside it with the `.staging` application ID suffix.
+
+1. Run the existing Trendz website preview on the development machine at port 3107 with the staging project `xhgzbbkvwojwfbexvcmh`. Confirm the project URL in `/api/config`. Only the public client key is read by the app.
+2. Connect a phone or emulator, run `adb reverse tcp:3107 tcp:3107`, install the staging APK, and open it. With multiple devices, specify `adb -s SERIAL` for both commands.
+3. Sign in with a staging student ID or email. Tap **Challenge a classmate**, choose an eligible student in the same centre and level, pick a drill and duration, and send. Both students can open the challenge from their Android Duel inbox and play at different times. The inbox and waiting scorecard check for updates every 10 seconds while visible. Backgrounding the app pauses these checks.
+4. Submit answers individually, then finish or let the timer expire. The server grades the round. Refresh the website's Duel inbox to compare the result. If the submit response was interrupted, use **Check saved result** before retrying.
+
+Once a round has loaded, the staging app checkpoints its session ID, questions, accepted answers, pending input, and original timer on the device. Reopening the app restores the same student and reconciles the attempt against the server. The refresh token is encrypted with Android Keystore. Drafts are scoped to the authenticated student and excluded from backups. After the submission window closes, check the inbox for the final status. For a live race, tap **Play now** on two eligible accounts at the same time. The website queue pairs the players or offers a ghost race after its waiting period. Both clients use server time, server grading and the final XP award. The Android client checks the live score about every two seconds. If interrupted, tap **Play now** to rejoin while the server still has an active race.
