@@ -52,8 +52,11 @@ internal fun StagingDuels(model: StagingModel = viewModel()) {
         LaunchedEffect(owner, model) {
             owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 launch { model.trackPlayers() }
+                var checks = 0
                 while (true) {
-                    model.updateLobby()
+                    // Challenges arrive as messages. This is the safety net, and the way while the socket is down.
+                    if (!model.lobbyLive || checks % 5 == 0) model.updateLobby()
+                    checks++
                     delay(3000)
                 }
             }

@@ -54,7 +54,7 @@ internal fun LiveLobby(model: StagingModel) {
     } else if (model.social == null) {
         if (!model.showInbox) LiveBanner(!model.busy, model::playNow)
         if (model.online.isNotEmpty()) {
-            GameHeading("Online now", trailing = "${model.online.size}")
+            GameHeading("Online now", trailing = "${model.onlineCount}")
             GamePanel {
                 model.online.forEach { player ->
                     val name = player.getString("display_name")
@@ -62,12 +62,23 @@ internal fun LiveLobby(model: StagingModel) {
                         PlayerFace(name, online = true)
                         Column(Modifier.weight(1f)) {
                             Text(name, style = MaterialTheme.typography.titleMedium)
-                            Text(if (player.optBoolean("friend")) "Friend" else "Classmate", style = MaterialTheme.typography.bodySmall, color = Play.InkSoft)
+                            Text(player.onlineLabel(), style = MaterialTheme.typography.bodySmall, color = Play.InkSoft)
                         }
-                        GameButton({ model.invite(player) }, enabled = !model.busy, tone = Tone.Sea) { Text("Race") }
+                        if (player.optBoolean("busy")) Text("In a round", style = MaterialTheme.typography.bodySmall, color = Play.InkSoft)
+                        else GameButton({ model.invite(player) }, enabled = !model.busy, tone = Tone.Sea) { Text("Race") }
                     }
                 }
+                if (model.moreOnline) GameButton(model::showMoreOnline, Modifier.fillMaxWidth(), enabled = !model.busy, tone = Tone.Sand) { Text("Show more players") }
             }
         } else if (model.presenceReady && model.showInbox) Text("Nobody is online right now. Send a duel and they can play it later.")
     }
+}
+
+internal fun JSONObject.onlineLabel(): String {
+    val from = when {
+        optBoolean("friend") -> "Friend"
+        optBoolean("classmate") -> "Your centre"
+        else -> field("centre_name").ifBlank { "Another centre" }
+    }
+    return listOf(from, field("level")).filter { it.isNotBlank() }.joinToString(" · ")
 }

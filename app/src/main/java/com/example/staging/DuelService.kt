@@ -304,7 +304,7 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
 
     fun tournamentCheckIn(match: String) = drill(JSONObject().put("action", "tournament_check_in").put("match_id", match))
 
-    fun presence() = lobbyPresence(project, publicKey, token, studentId)
+    fun lobbyEvents(olderApps: Boolean) = lobbyEvents(project, publicKey, token, studentId, olderApps)
 
     fun lobby() = JSONObject(authorized("$project/rest/v1/rpc/my_live_duels", JSONObject()))
 
@@ -629,8 +629,28 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
         }
     }
 
-    fun onlinePlayers(ids: Set<String>): List<JSONObject> {
-        if (ids.isEmpty()) return emptyList()
+    /** This device's name in "Online now", so that a second phone keeps the student online. */
+    private val device = "app-" + Integer.toHexString("${android.os.Build.MODEL}/${android.os.Build.ID}".hashCode())
+
+    /** Says "I am here", at least every 45 seconds. Returns whether students on older apps still use the shared channel. */
+    fun here(): Boolean = JSONObject(authorized("$project/rest/v1/rpc/duel_here",
+        JSONObject().put("p_client", device).put("p_state", "here"))).optBoolean("old_app_lobby", true)
+
+    fun left() { authorized("$project/rest/v1/rpc/duel_here", JSONObject().put("p_client", device).put("p_state", "left")) }
+
+    fun onlinePage(skip: Int) = JSONObject(authorized("$project/rest/v1/rpc/duel_online",
+        JSONObject().put("p_skip", skip).put("p_limit", 100)))
+
+    fun onlineStatus(ids: Collection<String>) = JSONObject(authorized("$project/rest/v1/rpc/duel_online",
+        JSONObject().put("p_ids", JSONArray(ids))))
+
+    fun onlineCards(ids: Set<String>): List<JSONObject> = ids.chunked(300).flatMap { part ->
+        val rows = JSONArray(authorized("$project/rest/v1/rpc/live_duel_online_players", JSONObject().put("p_ids", JSONArray(part))))
+        List(rows.length()) { rows.getJSONObject(it) }
+    }
+
+    /** Friends and blocked students, by id. */
+    fun circle(): Pair<Set<String>, Set<String>> {
         val social = try {
             JSONObject(authorized("$project/rest/v1/rpc/social_home", JSONObject()))
         } catch (e: ApiError) {
@@ -638,14 +658,7 @@ internal class DuelService(private val saveRefresh: (String) -> Unit) {
             if (e.status != 404 || e.message?.contains("social_home") != true) throw e
             JSONObject()
         }
-        val blocked = social.optJSONArray("blocked").playerIds()
-        val friends = social.optJSONArray("friends").playerIds()
-        val players = JSONArray(authorized("$project/rest/v1/rpc/live_duel_online_players",
-            JSONObject().put("p_ids", JSONArray((ids - blocked).take(300)))))
-        return List(players.length()) { players.getJSONObject(it) }
-            .filter { it.getString("id") in friends || it.optBoolean("classmate") }
-            .map { it.put("friend", it.getString("id") in friends) }
-            .sortedByDescending { it.optBoolean("friend") }
+        return social.optJSONArray("friends").playerIds() to social.optJSONArray("blocked").playerIds()
     }
 
     fun invite(opponent: String) = JSONObject(authorized("$api/api/drill",
