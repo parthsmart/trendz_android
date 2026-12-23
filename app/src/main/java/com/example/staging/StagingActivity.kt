@@ -14,8 +14,9 @@ import androidx.lifecycle.viewModelScope
 import com.example.ui.theme.TrendzTrackerTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.snapshotFlow
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlin.random.Random
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -815,33 +817,128 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
         loadFriends()
     }
 
+    var onlineCount by mutableStateOf(0)
+        private set
+    var moreOnline by mutableStateOf(false)
+        private set
+    /** Challenges reach the app by message while this is on, so the lobby needs few checks. */
+    internal var lobbyLive = false
+        private set
+    private var onlineNow: OnlinePlayers? = null
+    private var circle = emptySet<String>() to emptySet<String>()
+
+    private fun showOnline(from: OnlinePlayers) {
+        val (friends, blocked) = circle
+        online = from.list().filterNot { it.getString("id") in blocked }
+            .map { JSONObject(it.toString()).put("friend", it.getString("id") in friends) }
+            .sortedByDescending { it.optBoolean("friend") }
+        onlineCount = maxOf(online.size, from.count() - from.ids().count { it in blocked })
+        moreOnline = from.more
+    }
+
+    fun showMoreOnline() = task {
+        val from = onlineNow ?: return@task
+        val page = withContext(Dispatchers.IO) { service.onlinePage(from.shown) }
+        if (from !== onlineNow) return@task
+        from.load(page, next = true)
+        showOnline(from)
+    }
+
+    /** Keeps this student in "Online now" and the list fresh, for as long as a duel screen is open. */
     internal suspend fun trackPlayers() {
         val account = service
-        while (account === service && signedIn) {
-            try {
-                account.presence().distinctUntilChanged().collect { ids ->
-                    val players = requests.withLock {
-                        withContext(Dispatchers.IO) { account.onlinePlayers(ids) }
-                    }
+        try {
+            while (account === service && signedIn) {
+                try { followLobby(account) }
+                catch (e: CancellationException) { throw e }
+                catch (_: Exception) { /* Rejoin with the current sign-in after the lobby reconnects. */ }
+                finally {
+                    lobbyLive = false
                     if (account === service) {
-                        presentIds = ids
-                        online = players
-                        presenceReady = true
+                        onlineNow = null
+                        presentIds = emptySet()
+                        online = emptyList()
+                        onlineCount = 0
+                        moreOnline = false
+                        presenceReady = false
                     }
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // Rejoin with the current sign-in after the lobby reconnects.
-            } finally {
-                if (account === service) {
-                    presentIds = emptySet()
-                    online = emptyList()
-                    presenceReady = false
+                delay(5000)
+            }
+        } finally {
+            // Leaving the duel screens, or the app, shows at once.
+            withContext(NonCancellable + Dispatchers.IO) { runCatching { account.left() } }
+        }
+    }
+
+    private suspend fun followLobby(account: DuelService) = coroutineScope {
+        val olderApps = withContext(Dispatchers.IO) { account.here() }
+        val list = OnlinePlayers(account.studentId)
+        var older = emptySet<String>()
+        var friendsHere = emptySet<String>()
+        suspend fun <T> ask(read: DuelService.() -> T) = withContext(Dispatchers.IO) { account.read() }
+        fun show() {
+            if (account !== service || !presenceReady) return
+            presentIds = friendsHere + list.ids() + older
+            showOnline(list)
+        }
+        suspend fun readAll() {
+            val known = ask { circle() }
+            val page = ask { onlinePage(0) }
+            val status = if (known.first.isEmpty()) JSONObject() else ask { onlineStatus(known.first) }
+            if (account !== service) return
+            circle = known
+            friendsHere = status.optJSONArray("online_ids").ids().toSet()
+            list.load(page)
+            val further = friendsHere - list.ids()
+            if (further.isNotEmpty()) list.add(ask { onlineCards(further) })
+            onlineNow = list
+            presenceReady = true
+            show()
+        }
+        val beat = launch {
+            while (true) {
+                delay(20_000)
+                try {
+                    ask { here() }
+                    if (!presenceReady) continue
+                    val friends = circle.first
+                    val asked = (friends + list.ids()).take(500)
+                    val status = ask { onlineStatus(asked) }
+                    friendsHere = friends intersect status.optJSONArray("online_ids").ids().toSet()
+                    list.check(asked, status)
+                    show()
+                } catch (e: CancellationException) { throw e }
+                catch (_: Exception) { /* The next beat tries again; the server waits 75 seconds. */ }
+            }
+        }
+        account.lobbyEvents(olderApps).collect { event ->
+            when (event) {
+                LobbyEvent.Ready -> { lobbyLive = true; readAll() }
+                LobbyEvent.Challenge -> launch { updateLobby() }
+                is LobbyEvent.OlderApps -> {
+                    older = event.ids
+                    val missing = list.missingOlder(event.ids)
+                    list.older(event.ids, if (missing.isEmpty()) emptyList() else ask { onlineCards(missing) })
+                    show()
+                }
+                is LobbyEvent.Online -> if (presenceReady) {
+                    friendsHere = friendsHere + (circle.first intersect event.message.optJSONArray("on").ids().toSet()) -
+                        event.message.optJSONArray("off").ids().toSet()
+                    val fresh = list.update(event.message)
+                    if (fresh == null) {
+                        // A rush: not every phone asks at the same moment.
+                        delay(Random.nextLong(500, 5000))
+                        readAll()
+                    } else {
+                        val wanted = fresh + (friendsHere - list.ids())
+                        if (wanted.isNotEmpty()) list.add(ask { onlineCards(wanted) })
+                        show()
+                    }
                 }
             }
-            delay(5000)
         }
+        beat.cancel()
     }
 
     internal suspend fun updateLobby() {
@@ -1038,6 +1135,9 @@ class StagingModel(app: Application) : AndroidViewModel(app) {
         lobby = null
         lobbyOffline = false
         online = emptyList()
+        onlineCount = 0
+        moreOnline = false
+        onlineNow = null
         presenceReady = false
         resultRow = null
         challengeOptions = null
